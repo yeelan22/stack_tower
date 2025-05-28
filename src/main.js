@@ -25,8 +25,9 @@ scene.add(ambientLight);
 //  - Create first block
 const gridMaterial = new THREE.ShaderMaterial({
     uniforms: {
-        color: { value: new THREE.Color(0x00ffff) },
-        time: { value: 0 }
+        color: { value: new THREE.Color("#AE4585") },
+        ycolor: { value: new THREE.Color("#43A5C4") },
+        time: { value: 0 },
     },
     vertexShader: floorVertex,
     fragmentShader: floorFragment,
@@ -41,20 +42,15 @@ gridFloor.rotation.x = -Math.PI / 2;
 gridFloor.position.y = -0.5;
 scene.add(gridFloor);
 
-const size = 30;
-const divisions = 30;
-
-const gridHelper = new THREE.GridHelper( size, divisions );
-scene.add( gridHelper );
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 // Animation loop
 function animate() {
-    gridMaterial.uniforms.time.value = performance.now() / 2000;
     controls.update();
     requestAnimationFrame(animate);
+    gridMaterial.uniforms.time.value = performance.now() * 0.001;
     renderer.render(scene, camera);
 }
 
