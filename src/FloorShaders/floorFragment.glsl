@@ -9,9 +9,9 @@ void main() {
     vec2 uv = vUv * 2.0 - 1.0;
     
     // Grid parameters
-    float density = 50.0;
-    float lineWidth = 0.015;
-    float glowPower = 4.0;
+    float density = 10.0;
+    float lineWidth = 0.045;
+    float glowPower = 1.5;
     
     // Create grid pattern
     vec2 grid = abs(fract(uv * density - 0.5) - 0.5);
@@ -24,13 +24,17 @@ void main() {
     
     // Glow effect
     float glow = pow(lines.x + lines.y, glowPower);
-    glow *= 1.0 - smoothstep(0.0, 2.0, length(uv)); // Distance fade
+    float fresnel = 1.0 - dot(normalize(uv), vec2(0.0));
+    glow *= pow(fresnel, 1.5);
+ // Distance fade
     
     // Scanline animation
     float scanline = sin((uv.y + time * 0.5) * 50.0) * 0.1 + 0.9;
     
     // Combine effects
-    vec3 finalColor = lineColor * glow * scanline;
+    float glowMultiplier = 1.6; // tweak this
+    vec3 finalColor = lineColor * glow * scanline * glowMultiplier;
+
     float alpha = glow * scanline;
 
     gl_FragColor = vec4(finalColor, alpha);

@@ -40,6 +40,7 @@ const gridFloor = new THREE.Mesh(
 );
 gridFloor.rotation.x = -Math.PI / 2;
 gridFloor.position.y = -0.5;
+gridFloor.position.z = 5.5;
 scene.add(gridFloor);
 
 
@@ -50,7 +51,7 @@ controls.dampingFactor = 0.05;
 function animate() {
     controls.update();
     requestAnimationFrame(animate);
-    gridMaterial.uniforms.time.value = performance.now() * 0.001;
+    gridMaterial.uniforms.time.value = performance.now() * 0.0005;
     renderer.render(scene, camera);
 }
 
