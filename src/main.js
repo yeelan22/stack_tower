@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import gsap from 'gsap';
 
 // === 1. Initialize Game ===
 
@@ -36,15 +37,20 @@ world.allowSleep = true;
 let score = 0;
 let level = 1;
 
+let currentBlock = null;
+let time = 0;
+
 // === 4. Create World Boundaries ===
 
 //_______Grid Floor Setup_______//
+
+
 //++ Floor (cannon-es) ++//
 const floorBody = new CANNON.Body({
     mass: 0, // Static body
     shape: new CANNON.Plane(),
     material: new CANNON.Material('floorMaterial'),
-    position: new CANNON.Vec3(0, -0.5, 5.5),
+    position: new CANNON.Vec3(0, -0.5, 0),
 });
 floorBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0); // Rotate to horizontal
 world.addBody(floorBody);
@@ -69,10 +75,12 @@ const gridFloor = new THREE.Mesh(
 );
 gridFloor.rotation.x = -Math.PI / 2;
 gridFloor.position.y = -0.5;
-gridFloor.position.z = 5.5;
+gridFloor.position.z = 0;
 scene.add(gridFloor);
 
 //_______Base Block Setup_______//
+
+
 //++ base box (cannon-es) ++//
 const baseBlockBody = new CANNON.Body({
     mass: 0, // Static body
@@ -87,6 +95,36 @@ const baseBlockMesh = new THREE.Mesh(
 );
 scene.add(baseBlockMesh);
 
+//_______Create the moving block_______//
+function spawnMovingBlock() {
+    const currentBlock = new THREE.Group();
+
+    const width = 5, height = 0.7, depth = 5;
+
+    const newBox = new THREE.Mesh(
+        new THREE.BoxGeometry(width, height, depth),
+        new THREE.MeshStandardMaterial({ color: 0x00ff00 })
+    );
+    newBox.position.y = height / 2;
+    currentBlock.add(newBox);
+    currentBlock.userData = {
+        width,
+        height,
+        depth,
+        direction: 1
+    }
+    currentBlock.position.set(-8, 0.01 + height / 2, 0);
+    scene.add(currentBlock);
+
+    gsap.to(currentBlock.position, {
+        x: 8,
+        duration: 2.5,
+        ease: 'sine.inOut',
+        repeat: -1,
+        yoyo: true
+      });
+}
+spawnMovingBlock();
 //____Controlls and animation____//
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -95,6 +133,10 @@ controls.dampingFactor = 0.05;
 function animate() {
     controls.update();
     requestAnimationFrame(animate);
+
+    baseBlockMesh.position.copy(baseBlockBody.position);
+    baseBlockMesh.quaternion.copy(baseBlockBody.quaternion);
+
     gridMaterial.uniforms.time.value = performance.now() * 0.0002;
     gridMaterial.uniforms.cameraPosition.value.copy(camera.position);
     renderer.render(scene, camera);
