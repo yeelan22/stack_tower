@@ -40,6 +40,9 @@ let level = 1;
 let currentBlock = null;
 let time = 0;
 
+let tween = null;
+const droppedBlocks = [];
+
 // === 4. Create World Boundaries ===
 
 //_______Grid Floor Setup_______//
@@ -97,34 +100,82 @@ scene.add(baseBlockMesh);
 
 //_______Create the moving block_______//
 function spawnMovingBlock() {
-    const currentBlock = new THREE.Group();
+    const blockGroup = new THREE.Group();
 
     const width = 5, height = 0.7, depth = 5;
-
     const newBox = new THREE.Mesh(
         new THREE.BoxGeometry(width, height, depth),
         new THREE.MeshStandardMaterial({ color: 0x00ff00 })
     );
     newBox.position.y = height / 2;
-    currentBlock.add(newBox);
-    currentBlock.userData = {
+    blockGroup.add(newBox);
+
+    blockGroup.userData = {
         width,
         height,
-        depth,
-        direction: 1
-    }
-    currentBlock.position.set(-8, 0.01 + height / 2, 0);
-    scene.add(currentBlock);
+        depth
+    };
 
-    gsap.to(currentBlock.position, {
+    blockGroup.position.set(-8, 0.01 + height / 2, 0);
+    scene.add(blockGroup);
+
+    // Store reference
+    currentBlock = blockGroup;
+
+    // Start GSAP movement
+    tween = gsap.to(blockGroup.position, {
         x: 8,
         duration: 2.5,
         ease: 'sine.inOut',
         repeat: -1,
         yoyo: true
-      });
+    });
 }
+
 spawnMovingBlock();
+
+//_______Create the falling block_______//
+addEventListener('click', dropBlock);
+addEventListener('keydown', (event) => {
+    if (event.key === 'space' || event.key === 'Enter') {
+        dropBlock();
+    }
+}
+);
+function dropBlock() {
+    if (!currentBlock) return;
+
+    // Stop GSAP
+    tween.kill();
+
+    // Extract info
+    const { width, height, depth } = currentBlock.userData;
+
+    // Create physics body
+    const boxShape = new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2));
+    const boxBody = new CANNON.Body({
+        mass: 1,
+        shape: boxShape,
+        position: new CANNON.Vec3(
+            currentBlock.position.x,
+            currentBlock.position.y,
+            currentBlock.position.z
+        ),
+        material: new CANNON.Material('blockMaterial')
+    });
+
+    world.addBody(boxBody);
+
+    // Store for syncing
+    droppedBlocks.push({ mesh: currentBlock, body: boxBody });
+
+    // Clear reference
+    currentBlock = null;
+    tween = null;
+
+    // Spawn next block
+    spawnMovingBlock();
+}
 //____Controlls and animation____//
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -133,10 +184,15 @@ controls.dampingFactor = 0.05;
 function animate() {
     controls.update();
     requestAnimationFrame(animate);
+     // Step physics
+     world.step(1 / 60);
 
-    baseBlockMesh.position.copy(baseBlockBody.position);
-    baseBlockMesh.quaternion.copy(baseBlockBody.quaternion);
-
+     // Sync dropped blocks
+     for (const { mesh, body } of droppedBlocks) {
+         mesh.position.copy(body.position);
+         mesh.quaternion.copy(body.quaternion);
+     }
+ 
     gridMaterial.uniforms.time.value = performance.now() * 0.0002;
     gridMaterial.uniforms.cameraPosition.value.copy(camera.position);
     renderer.render(scene, camera);
