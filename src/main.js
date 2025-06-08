@@ -116,7 +116,7 @@ function spawnMovingBlock() {
         depth
     };
 
-    blockGroup.position.set(-8, 0.01 + height / 2, 0);
+    blockGroup.position.set(-8, level * height + height / 2, 0);
     scene.add(blockGroup);
 
     // Store reference
@@ -142,40 +142,49 @@ addEventListener('keydown', (event) => {
     }
 }
 );
+
 function dropBlock() {
     if (!currentBlock) return;
 
     // Stop GSAP
     tween.kill();
 
-    // Extract info
+    // Extract dimensions
     const { width, height, depth } = currentBlock.userData;
 
-    // Create physics body
+    // Snap the block's Y to the current level
+    const snappedY = level * height + height / 2;
+    currentBlock.position.y = snappedY;
+
+    // Create static body to prevent bounce
     const boxShape = new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2));
     const boxBody = new CANNON.Body({
-        mass: 1,
+        mass: 0, // Make it static
         shape: boxShape,
         position: new CANNON.Vec3(
             currentBlock.position.x,
-            currentBlock.position.y,
+            snappedY,
             currentBlock.position.z
         ),
-        material: new CANNON.Material('blockMaterial')
+        type: CANNON.Body.STATIC
     });
 
     world.addBody(boxBody);
 
-    // Store for syncing
+    // Sync mesh and body
     droppedBlocks.push({ mesh: currentBlock, body: boxBody });
 
     // Clear reference
     currentBlock = null;
     tween = null;
 
+    // Increase level
+    level++;
+
     // Spawn next block
     spawnMovingBlock();
 }
+
 //____Controlls and animation____//
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
