@@ -4,7 +4,6 @@ import gsap from 'gsap';
 
 // === 1. Initialize Game ===
 
-
 import floorFragment from './FloorShaders/floorFragment.glsl';
 import floorVertex from './FloorShaders/floorVertex.glsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -35,7 +34,7 @@ world.allowSleep = true;
 // === 3. Initialize Variables ===
 
 let score = 0;
-let level = 1;
+let level = 0;
 
 let currentBlock = null;
 let time = 0;
@@ -86,16 +85,21 @@ scene.add(gridFloor);
 
 //++ base box (cannon-es) ++//
 const baseBlockBody = new CANNON.Body({
-    mass: 0, // Static body
-    shape: new CANNON.Box(new CANNON.Vec3(5, 0.7, 5)),
+    mass: 0, 
     material: new CANNON.Material('baseBlockMaterial')
 });
+const baseHalfExtents = new CANNON.Vec3(2.5, 0.35, 2.5);
+const baseShape = new CANNON.Box(baseHalfExtents);
+baseBlockBody.addShape(baseShape);
 //++ base box (three.js) ++//
 world.addBody(baseBlockBody);
 const baseBlockMesh = new THREE.Mesh(
     new THREE.BoxGeometry(5, 0.7, 5),
     new THREE.MeshStandardMaterial({ color: 0x00ff00 })
 );
+baseBlockMesh.position.set(0, baseHalfExtents.y, 0);
+baseBlockBody.position.set(0, baseHalfExtents.y, 0);
+
 scene.add(baseBlockMesh);
 
 //_______Create the moving block_______//
@@ -107,7 +111,7 @@ function spawnMovingBlock() {
         new THREE.BoxGeometry(width, height, depth),
         new THREE.MeshStandardMaterial({ color: 0x00ff00 })
     );
-    newBox.position.y = height / 2;
+    newBox.position.y = height / 100;
     blockGroup.add(newBox);
 
     blockGroup.userData = {
@@ -116,7 +120,11 @@ function spawnMovingBlock() {
         depth
     };
 
-    blockGroup.position.set(-8, level * height + height / 2, 0);
+blockGroup.position.set(
+    -8, 
+(baseBlockBody.position.y + (baseHalfExtents.y * 2)) + (level * height) ,
+    0
+);
     scene.add(blockGroup);
 
     // Store reference
@@ -153,7 +161,8 @@ function dropBlock() {
     const { width, height, depth } = currentBlock.userData;
 
     // Snap the block's Y to the current level
-    const snappedY = level * height + height / 2;
+    const baseTop = baseBlockBody.position.y + (baseHalfExtents.y * 2);
+    const snappedY = baseTop + (level * height) ;
     currentBlock.position.y = snappedY;
 
     // Create static body to prevent bounce
