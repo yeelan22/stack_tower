@@ -153,46 +153,105 @@ addEventListener('keydown', (event) => {
 
 function dropBlock() {
     if (!currentBlock) return;
-
-    // Stop GSAP
     tween.kill();
 
-    // Extract dimensions
     const { width, height, depth } = currentBlock.userData;
-
-    // Snap the block's Y to the current level
-    const baseTop = baseBlockBody.position.y + (baseHalfExtents.y * 2);
-    const snappedY = baseTop + (level * height) ;
+    const baseTop = baseBlockBody.position.y + baseHalfExtents.y * 2;
+    const snappedY = baseTop + level * height;
     currentBlock.position.y = snappedY;
 
-    // Create static body to prevent bounce
-    const boxShape = new CANNON.Box(new CANNON.Vec3(width / 2, height / 2, depth / 2));
-    const boxBody = new CANNON.Body({
-        mass: 0, // Make it static
-        shape: boxShape,
-        position: new CANNON.Vec3(
-            currentBlock.position.x,
-            snappedY,
-            currentBlock.position.z
-        ),
-        type: CANNON.Body.STATIC
+    // Determine what the current block should align with
+    const prevBlock = droppedBlocks[droppedBlocks.length - 1] || {
+        mesh: baseBlockMesh,
+        body: baseBlockBody
+    };
+
+    const prevX = prevBlock.mesh.position.x;
+    const currX = currentBlock.position.x;
+
+    const delta = currX - prevX;
+    const overlap = width - Math.abs(delta);
+
+    if (overlap <= 0.3) {
+        console.log("Game Over!");
+        return;
+    }
+
+    const newWidth = overlap;
+    const overhang = width - overlap;
+
+    // Update geometry to overlap portion
+    const newGeometry = new THREE.BoxGeometry(newWidth, height, depth);
+    currentBlock.children[0].geometry.dispose();
+    currentBlock.children[0].geometry = newGeometry;
+
+    // Recenter mesh X position
+    const newX = prevX + delta / 2;
+    currentBlock.position.x = newX;
+
+    // Add physics body for the trimmed block (static)
+    const overlapShape = new CANNON.Box(new CANNON.Vec3(newWidth / 2, height / 2, depth / 2));
+    const overlapBody = new CANNON.Body({
+        mass: 0,
+        shape: overlapShape,
+        position: new CANNON.Vec3(newX, snappedY, currentBlock.position.z),
     });
+    world.addBody(overlapBody);
+    droppedBlocks.push({ mesh: currentBlock, body: overlapBody });
 
-    world.addBody(boxBody);
+    // === HANDLE OVERHANG ===
+    if (overhang > 0.05) {
+        const overhangWidth = overhang;
+        const direction = delta > 0 ? 1 : -1;
+        const overhangX = currentBlock.position.x + direction * (newWidth / 2 + overhangWidth / 2);
 
-    // Sync mesh and body
-    droppedBlocks.push({ mesh: currentBlock, body: boxBody });
+        const overhangGeom = new THREE.BoxGeometry(overhangWidth, height, depth);
+        const overhangMat = new THREE.MeshStandardMaterial({
+            color: 0xff0000,
+            transparent: true,
+            opacity: 1
+        });
+        const overhangMesh = new THREE.Mesh(overhangGeom, overhangMat);
+        overhangMesh.position.set(overhangX, snappedY, currentBlock.position.z);
+        scene.add(overhangMesh);
 
-    // Clear reference
+        const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, height / 2, depth / 2));
+        const overhangBody = new CANNON.Body({
+            mass: 1,
+            shape: overhangShape,
+            position: new CANNON.Vec3(overhangX, snappedY, currentBlock.position.z)
+        });
+        world.addBody(overhangBody);
+        droppedBlocks.push({ mesh: overhangMesh, body: overhangBody });
+
+        // === Animate: fall + fade + remove ===
+        gsap.to(overhangMesh.position, {
+            y: overhangMesh.position.y - 5,
+            duration: 1.2,
+            ease: "power1.in"
+        });
+        gsap.to(overhangMat, {
+            opacity: 0,
+            duration: 1.2,
+            ease: "power1.in",
+            onComplete: () => {
+                scene.remove(overhangMesh);
+                world.removeBody(overhangBody);
+                overhangMesh.geometry.dispose();
+                overhangMat.dispose();
+            }
+        });
+    }
+
+    // Clear current block
     currentBlock = null;
     tween = null;
-
-    // Increase level
     level++;
 
-    // Spawn next block
     spawnMovingBlock();
 }
+
+
 
 //____Controlls and animation____//
 const controls = new OrbitControls(camera, renderer.domElement);
