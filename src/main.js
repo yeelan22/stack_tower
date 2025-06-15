@@ -36,11 +36,16 @@ world.allowSleep = true;
 let score = 0;
 let level = 0;
 
+let currentWidth = 5;
+
 let currentBlock = null;
 let time = 0;
 
 let tween = null;
 const droppedBlocks = [];
+
+const stackBlocks = [];
+const fallingBlocks = [];
 
 // === 4. Create World Boundaries ===
 
@@ -98,40 +103,38 @@ const baseBlockMesh = new THREE.Mesh(
     new THREE.MeshStandardMaterial({ color: 0x00ff00 })
 );
 baseBlockMesh.position.set(0, baseHalfExtents.y, 0);
-baseBlockBody.position.set(0, baseHalfExtents.y, 0);
-
+baseBlockMesh.userData.width = 5; // ✅ Add this line
 scene.add(baseBlockMesh);
 
-//_______Create the moving block_______//
-function spawnMovingBlock() {
-    const blockGroup = new THREE.Group();
+ 
+baseBlockBody.position.set(0, baseHalfExtents.y, 0);
 
-    const width = 5, height = 0.7, depth = 5;
-    const newBox = new THREE.Mesh(
+ 
+
+//_______Create the moving block_______//
+function spawnMovingBlock(width = 5) {
+    const height = 0.7, depth = 5;
+    const blockMesh = new THREE.Mesh(
         new THREE.BoxGeometry(width, height, depth),
         new THREE.MeshStandardMaterial({ color: 0x00ff00 })
     );
-    newBox.position.y = height / 100;
-    blockGroup.add(newBox);
-
-    blockGroup.userData = {
+    
+    blockMesh.userData = {
         width,
         height,
         depth
     };
 
-blockGroup.position.set(
-    -8, 
-(baseBlockBody.position.y + (baseHalfExtents.y * 2)) + (level * height) ,
-    0
-);
-    scene.add(blockGroup);
+    blockMesh.position.set(
+        -8, 
+        (baseBlockBody.position.y + (baseHalfExtents.y * 2)) + (level * height),
+        0
+    );
 
-    // Store reference
-    currentBlock = blockGroup;
+    scene.add(blockMesh);
+    currentBlock = blockMesh;
 
-    // Start GSAP movement
-    tween = gsap.to(blockGroup.position, {
+    tween = gsap.to(blockMesh.position, {
         x: 8,
         duration: 2.5,
         ease: 'sine.inOut',
@@ -140,7 +143,8 @@ blockGroup.position.set(
     });
 }
 
-spawnMovingBlock();
+
+spawnMovingBlock(currentWidth);
 
 //_______Create the falling block_______//
 addEventListener('click', dropBlock);
@@ -160,20 +164,25 @@ function dropBlock() {
     const snappedY = baseTop + level * height;
     currentBlock.position.y = snappedY;
 
-    // Determine what the current block should align with
-    const prevBlock = droppedBlocks[droppedBlocks.length - 1] || {
-        mesh: baseBlockMesh,
-        body: baseBlockBody
-    };
+    // Use last stable block for alignment, or base block if none
+    const prevBlock = stackBlocks.length > 0
+        ? stackBlocks[stackBlocks.length - 1]
+        : { mesh: baseBlockMesh, body: baseBlockBody };
 
+    const prevWidth = prevBlock.mesh.userData?.width ?? 5;
     const prevX = prevBlock.mesh.position.x;
     const currX = currentBlock.position.x;
 
-    const delta = currX - prevX;
-    const overlap = width - Math.abs(delta);
+    const prevLeft = prevX - prevWidth / 2;
+    const prevRight = prevX + prevWidth / 2;
+    const currLeft = currX - width / 2;
+    const currRight = currX + width / 2;
 
-    if (overlap <= 0.3) {
-        console.log("Game Over!");
+    const overlap = Math.min(prevRight, currRight) - Math.max(prevLeft, currLeft);
+    const delta = currX - prevX;
+
+    if (overlap <= 0) {
+        console.log("No overlap — game over");
         return;
     }
 
@@ -182,8 +191,9 @@ function dropBlock() {
 
     // Update geometry to overlap portion
     const newGeometry = new THREE.BoxGeometry(newWidth, height, depth);
-    currentBlock.children[0].geometry.dispose();
-    currentBlock.children[0].geometry = newGeometry;
+    currentBlock.geometry.dispose();
+    currentBlock.userData.width = newWidth;
+    currentBlock.geometry = newGeometry;
 
     // Recenter mesh X position
     const newX = prevX + delta / 2;
@@ -197,7 +207,9 @@ function dropBlock() {
         position: new CANNON.Vec3(newX, snappedY, currentBlock.position.z),
     });
     world.addBody(overlapBody);
-    droppedBlocks.push({ mesh: currentBlock, body: overlapBody });
+
+    // Push only stable block to stackBlocks
+    stackBlocks.push({ mesh: currentBlock, body: overlapBody });
 
     // === HANDLE OVERHANG ===
     if (overhang > 0.05) {
@@ -222,7 +234,9 @@ function dropBlock() {
             position: new CANNON.Vec3(overhangX, snappedY, currentBlock.position.z)
         });
         world.addBody(overhangBody);
-        droppedBlocks.push({ mesh: overhangMesh, body: overhangBody });
+
+        // Push overhang pieces to fallingBlocks (not stackBlocks)
+        fallingBlocks.push({ mesh: overhangMesh, body: overhangBody });
 
         // === Animate: fall + fade + remove ===
         gsap.to(overhangMesh.position, {
@@ -243,33 +257,38 @@ function dropBlock() {
         });
     }
 
-    // Clear current block
+    currentBlock.userData.width = newWidth; // Confirm width update
     currentBlock = null;
     tween = null;
     level++;
 
-    spawnMovingBlock();
+    currentWidth = newWidth;
+    spawnMovingBlock(currentWidth);
 }
-
 
 
 //____Controlls and animation____//
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
-// Animation loop
+
 function animate() {
     controls.update();
     requestAnimationFrame(animate);
-     // Step physics
-     world.step(1 / 60);
+    // Step physics
+    world.step(1 / 60);
 
-     // Sync dropped blocks
-     for (const { mesh, body } of droppedBlocks) {
-         mesh.position.copy(body.position);
-         mesh.quaternion.copy(body.quaternion);
-     }
- 
+    // Sync stable blocks
+    for (const { mesh, body } of stackBlocks) {
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+    }
+    // Sync falling blocks (overhangs)
+    for (const { mesh, body } of fallingBlocks) {
+        mesh.position.copy(body.position);
+        mesh.quaternion.copy(body.quaternion);
+    }
+
     gridMaterial.uniforms.time.value = performance.now() * 0.0002;
     gridMaterial.uniforms.cameraPosition.value.copy(camera.position);
     renderer.render(scene, camera);
