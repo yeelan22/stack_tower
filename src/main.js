@@ -7,11 +7,12 @@ import gsap from 'gsap';
 import floorFragment from './FloorShaders/floorFragment.glsl';
 import floorVertex from './FloorShaders/floorVertex.glsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { update } from 'three/examples/jsm/libs/tween.module.js';
 // Scene setup
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(5, 5, 5);
+camera.position.set(5, 5, 7);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -35,14 +36,19 @@ world.allowSleep = true;
 
 let score = 0;
 let level = 0;
+let gameOver = false;
+
 
 let currentWidth = 5;
+let currentDepth = 5;
 
 let currentBlock = null;
 let time = 0;
 
 let tween = null;
 const droppedBlocks = [];
+
+let direction = 'x';  // Start moving in x direction
 
 const stackBlocks = [];
 const fallingBlocks = [];
@@ -112,38 +118,61 @@ baseBlockBody.position.set(0, baseHalfExtents.y, 0);
  
 
 //_______Create the moving block_______//
-function spawnMovingBlock(width = 5) {
-    const height = 0.7, depth = 5;
+
+function spawnMovingBlock(width = 5, depth = 5) {
+    const height = 0.7;
+
+    // Get last block on stack or base block
+    const lastBlock = stackBlocks.length > 0
+        ? stackBlocks[stackBlocks.length - 1].mesh
+        : baseBlockMesh;
+
+    // Use last block size if provided
+    const w = width || lastBlock.userData.width || 5;
+    const d = depth || lastBlock.userData.depth || 5;
+
     const blockMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(width, height, depth),
+        new THREE.BoxGeometry(w, height, d),
         new THREE.MeshStandardMaterial({ color: 0x00ff00 })
     );
-    
+
     blockMesh.userData = {
-        width,
-        height,
-        depth
+        width: w,
+        height: height,
+        depth: d,
     };
 
-    blockMesh.position.set(
-        -8, 
-        (baseBlockBody.position.y + (baseHalfExtents.y * 2)) + (level * height),
-        0
-    );
+    // Position Y just above last block
+    const y = lastBlock.position.y + height;
+
+    // Movement range start and end (for tween)
+    const range = 8;
+
+    if (direction === 'x') {
+        // Moving along x axis
+        blockMesh.position.set(-range, y, lastBlock.position.z);
+        tween = gsap.to(blockMesh.position, {
+            x: range,
+            duration: 2.5,
+            ease: 'sine.inOut',
+            repeat: -1,
+            yoyo: true
+        });
+    } else {
+        // Moving along z axis
+        blockMesh.position.set(lastBlock.position.x, y, -range);
+        tween = gsap.to(blockMesh.position, {
+            z: range,
+            duration: 2.5,
+            ease: 'sine.inOut',
+            repeat: -1,
+            yoyo: true
+        });
+    }
 
     scene.add(blockMesh);
     currentBlock = blockMesh;
-
-    tween = gsap.to(blockMesh.position, {
-        x: 8,
-        duration: 2.5,
-        ease: 'sine.inOut',
-        repeat: -1,
-        yoyo: true
-    });
 }
-
-
 spawnMovingBlock(currentWidth);
 
 //_______Create the falling block_______//
@@ -170,75 +199,116 @@ function dropBlock() {
         : { mesh: baseBlockMesh, body: baseBlockBody };
 
     const prevWidth = prevBlock.mesh.userData?.width ?? 5;
+    const prevDepth = prevBlock.mesh.userData?.depth ?? 5;
     const prevX = prevBlock.mesh.position.x;
+    const prevZ = prevBlock.mesh.position.z;
+
     const currX = currentBlock.position.x;
+    const currZ = currentBlock.position.z;
 
-    const prevLeft = prevX - prevWidth / 2;
-    const prevRight = prevX + prevWidth / 2;
-    const currLeft = currX - width / 2;
-    const currRight = currX + width / 2;
+    let overlap, delta;
+    if (direction === 'x') {
+        const prevLeft = prevX - prevWidth / 2;
+        const prevRight = prevX + prevWidth / 2;
+        const currLeft = currX - width / 2;
+        const currRight = currX + width / 2;
 
-    const overlap = Math.min(prevRight, currRight) - Math.max(prevLeft, currLeft);
-    const delta = currX - prevX;
+        overlap = Math.min(prevRight, currRight) - Math.max(prevLeft, currLeft);
+        delta = currX - prevX;
 
-    if (overlap <= 0) {
-        console.log("No overlap — game over");
-        return;
+        if (overlap <= 0) {
+            console.log("No overlap — game over");
+            return;
+        }
+
+    } else { // direction === 'z'
+        const prevBack = prevZ - prevDepth / 2;
+        const prevFront = prevZ + prevDepth / 2;
+        const currBack = currZ - depth / 2;
+        const currFront = currZ + depth / 2;
+
+        overlap = Math.min(prevFront, currFront) - Math.max(prevBack, currBack);
+        delta = currZ - prevZ;
+
+        if (overlap <= 0) {
+            console.log("No overlap — game over");
+            return;
+        }
     }
 
-    const newWidth = overlap;
-    const overhang = width - overlap;
+    const overhang = (direction === 'x' ? width : depth) - overlap;
 
-    // Update geometry to overlap portion
-    const newGeometry = new THREE.BoxGeometry(newWidth, height, depth);
+    let newWidth = width;
+    let newDepth = depth;
+
+    if (direction === 'x') {
+        newWidth = overlap;
+    } else {
+        newDepth = overlap;
+    }
+
+    // Update geometry with new size
     currentBlock.geometry.dispose();
+    currentBlock.geometry = new THREE.BoxGeometry(newWidth, height, newDepth);
     currentBlock.userData.width = newWidth;
-    currentBlock.geometry = newGeometry;
+    currentBlock.userData.depth = newDepth;
 
-    // Recenter mesh X position
-    const newX = prevX + delta / 2;
-    currentBlock.position.x = newX;
+    // Recenter position based on direction
+    if (direction === 'x') {
+        currentBlock.position.x = prevX + delta / 2;
+        currentBlock.position.z = prevZ;
+    } else {
+        currentBlock.position.z = prevZ + delta / 2;
+        currentBlock.position.x = prevX;
+    }
 
-    // Add physics body for the trimmed block (static)
-    const overlapShape = new CANNON.Box(new CANNON.Vec3(newWidth / 2, height / 2, depth / 2));
+    // Add physics body for the stable part (static)
+    const overlapShape = new CANNON.Box(new CANNON.Vec3(newWidth / 2, height / 2, newDepth / 2));
     const overlapBody = new CANNON.Body({
         mass: 0,
         shape: overlapShape,
-        position: new CANNON.Vec3(newX, snappedY, currentBlock.position.z),
+        position: new CANNON.Vec3(currentBlock.position.x, snappedY, currentBlock.position.z),
     });
     world.addBody(overlapBody);
 
-    // Push only stable block to stackBlocks
     stackBlocks.push({ mesh: currentBlock, body: overlapBody });
 
-    // === HANDLE OVERHANG ===
+    // Handle overhang piece
     if (overhang > 0.05) {
-        const overhangWidth = overhang;
-        const direction = delta > 0 ? 1 : -1;
-        const overhangX = currentBlock.position.x + direction * (newWidth / 2 + overhangWidth / 2);
+        const overhangWidth = direction === 'x' ? overhang : newWidth;
+        const overhangDepth = direction === 'z' ? overhang : newDepth;
+        const directionSign = delta > 0 ? 1 : -1;
 
-        const overhangGeom = new THREE.BoxGeometry(overhangWidth, height, depth);
+        let overhangX = currentBlock.position.x;
+        let overhangZ = currentBlock.position.z;
+
+        if (direction === 'x') {
+            overhangX = currentBlock.position.x + directionSign * (newWidth / 2 + overhangWidth / 2);
+        } else {
+            overhangZ = currentBlock.position.z + directionSign * (newDepth / 2 + overhangDepth / 2);
+        }
+
+        const overhangGeom = new THREE.BoxGeometry(overhangWidth, height, overhangDepth);
         const overhangMat = new THREE.MeshStandardMaterial({
             color: 0xff0000,
             transparent: true,
-            opacity: 1
+            opacity: 1,
         });
         const overhangMesh = new THREE.Mesh(overhangGeom, overhangMat);
-        overhangMesh.position.set(overhangX, snappedY, currentBlock.position.z);
+        overhangMesh.position.set(overhangX, snappedY, overhangZ);
         scene.add(overhangMesh);
 
-        const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, height / 2, depth / 2));
+        const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, height / 2, overhangDepth / 2));
         const overhangBody = new CANNON.Body({
             mass: 1,
             shape: overhangShape,
-            position: new CANNON.Vec3(overhangX, snappedY, currentBlock.position.z)
+            position: new CANNON.Vec3(overhangX, snappedY, overhangZ),
         });
         world.addBody(overhangBody);
 
-        // Push overhang pieces to fallingBlocks (not stackBlocks)
         fallingBlocks.push({ mesh: overhangMesh, body: overhangBody });
 
-        // === Animate: fall + fade + remove ===
+        // Animate falling and fading
         gsap.to(overhangMesh.position, {
             y: overhangMesh.position.y - 5,
             duration: 1.2,
@@ -257,14 +327,34 @@ function dropBlock() {
         });
     }
 
-    currentBlock.userData.width = newWidth; // Confirm width update
     currentBlock = null;
     tween = null;
     level++;
 
-    currentWidth = newWidth;
-    spawnMovingBlock(currentWidth);
+    incrementScore();
+
+    // Update global dimensions
+    if (direction === 'x') {
+        currentWidth = newWidth;
+        // depth remains same
+    } else {
+        currentDepth = newDepth;
+        // width remains same
+    }
+
+    // Toggle movement axis
+    direction = direction === 'x' ? 'z' : 'x';
+
+    spawnMovingBlock(currentWidth, currentDepth);
 }
+
+//Increment Score and move camera
+function incrementScore() {
+    score++;
+    camera.position.y += 0.5; // Move camera up
+    console.log(`Score: ${score}, Level: ${level}`);
+}
+ 
 
 
 //____Controlls and animation____//
@@ -291,6 +381,15 @@ function animate() {
 
     gridMaterial.uniforms.time.value = performance.now() * 0.0002;
     gridMaterial.uniforms.cameraPosition.value.copy(camera.position);
+    // === SMOOTH CAMERA FOLLOW Y ===
+    const targetBlock = stackBlocks.length > 0
+        ? stackBlocks[stackBlocks.length - 1].mesh
+        : baseBlockMesh;
+
+    const targetY = targetBlock.position.y +3; // camera should be a bit above
+    camera.position.y += (targetY - camera.position.y) * 0.01; // smooth lerp
+    controls.target.y += (targetY - controls.target.y) * 0.01;
+
     renderer.render(scene, camera);
 }
 
