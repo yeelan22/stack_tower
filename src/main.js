@@ -218,6 +218,7 @@ function dropBlock() {
 
         if (overlap <= 0) {
             console.log("No overlap — game over");
+            zoomOutCamera();
             return;
         }
 
@@ -232,6 +233,7 @@ function dropBlock() {
 
         if (overlap <= 0) {
             console.log("No overlap — game over");
+            zoomOutCamera();   
             return;
         }
     }
@@ -351,9 +353,27 @@ function dropBlock() {
 //Increment Score and move camera
 function incrementScore() {
     score++;
-    camera.position.y += 0.5; // Move camera up
     console.log(`Score: ${score}, Level: ${level}`);
 }
+
+function zoomOutCamera() {
+    const finalY = camera.position.y + 8;
+    const finalZ = camera.position.z + 11;
+
+    gsap.to(camera.position, {
+        y: finalY,
+        z: finalZ,
+        duration: 2,
+        ease: "power2.inOut"
+    });
+
+    gsap.to(controls.target, {
+        y: controls.target.y + 5,
+        duration: 2,
+        ease: "power2.inOut"
+    });
+}
+
  
 
 
@@ -387,8 +407,8 @@ function animate() {
         : baseBlockMesh;
 
     const targetY = targetBlock.position.y +3; // camera should be a bit above
-    camera.position.y += (targetY - camera.position.y) * 0.01; // smooth lerp
-    controls.target.y += (targetY - controls.target.y) * 0.01;
+    camera.position.y += (targetY - camera.position.y) * 0.025; // smooth lerp
+    controls.target.y += (targetY - controls.target.y) * 0.025;
 
     renderer.render(scene, camera);
 }
