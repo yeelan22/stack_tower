@@ -6,8 +6,12 @@ import gsap from 'gsap';
 
 import floorFragment from './FloorShaders/floorFragment.glsl';
 import floorVertex from './FloorShaders/floorVertex.glsl';
+
+import blockFragment from './BlockShaders/blockFragment.glsl';
+import blockVertex from './BlockShaders/blockVertex.glsl';
+
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { update } from 'three/examples/jsm/libs/tween.module.js';
+
 // Scene setup
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
@@ -32,6 +36,40 @@ const world = new CANNON.World({
 world.broadphase = new CANNON.SAPBroadphase(world);
 world.allowSleep = true;
 
+//===helpers===//
+function createBoxWithBarycentric(width, height, depth) {
+    const geometry = new THREE.BoxGeometry(width, height, depth);
+    const count = geometry.attributes.position.count;
+
+    const barycentrics = [];
+    for (let i = 0; i < count / 3; i++) {
+        barycentrics.push(1, 0, 0);
+        barycentrics.push(0, 1, 0);
+        barycentrics.push(0, 0, 1);
+    }
+
+    geometry.setAttribute(
+        'aBarycentric',
+        new THREE.Float32BufferAttribute(barycentrics, 3)
+    );
+
+    return geometry;
+}
+
+function createNeonBlockMaterial() {
+    return new THREE.ShaderMaterial({
+        vertexShader: blockVertex,
+        fragmentShader: blockFragment,
+        uniforms: {
+            time: { value: 0 },
+            colorA: { value: new THREE.Color("#43A5C4") }, // Cyan (ycolor from floor)
+            colorB: { value: new THREE.Color("#AE4585") }, // Magenta (color from floor)
+        },
+        side: THREE.DoubleSide,
+        transparent: false,
+        depthWrite: true,
+    });
+}
 // === 3. Initialize Variables ===
 
 let score = 0;
@@ -102,12 +140,13 @@ const baseBlockBody = new CANNON.Body({
 const baseHalfExtents = new CANNON.Vec3(2.5, 0.35, 2.5);
 const baseShape = new CANNON.Box(baseHalfExtents);
 baseBlockBody.addShape(baseShape);
-//++ base box (three.js) ++//
 world.addBody(baseBlockBody);
+//++ base box (three.js) ++//
 const baseBlockMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(5, 0.7, 5),
-    new THREE.MeshStandardMaterial({ color: 0x00ff00 })
+    createBoxWithBarycentric(5, 0.7, 5),
+    createNeonBlockMaterial()
 );
+
 baseBlockMesh.position.set(0, baseHalfExtents.y, 0);
 baseBlockMesh.userData.width = 5; // ✅ Add this line
 scene.add(baseBlockMesh);
@@ -132,8 +171,8 @@ function spawnMovingBlock(width = 5, depth = 5) {
     const d = depth || lastBlock.userData.depth || 5;
 
     const blockMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(w, height, d),
-        new THREE.MeshStandardMaterial({ color: 0x00ff00 })
+        createBoxWithBarycentric(w, height, d),
+        createNeonBlockMaterial()
     );
 
     blockMesh.userData = {
@@ -251,7 +290,7 @@ function dropBlock() {
 
     // Update geometry with new size
     currentBlock.geometry.dispose();
-    currentBlock.geometry = new THREE.BoxGeometry(newWidth, height, newDepth);
+    currentBlock.geometry = createBoxWithBarycentric(newWidth, height, newDepth);
     currentBlock.userData.width = newWidth;
     currentBlock.userData.depth = newDepth;
 
@@ -357,8 +396,8 @@ function incrementScore() {
 }
 
 function zoomOutCamera() {
-    const finalY = camera.position.y + 8;
-    const finalZ = camera.position.z + 11;
+    const finalY = camera.position.y + 12;
+    const finalZ = camera.position.z + 15;
 
     gsap.to(camera.position, {
         y: finalY,
@@ -401,6 +440,18 @@ function animate() {
 
     gridMaterial.uniforms.time.value = performance.now() * 0.0002;
     gridMaterial.uniforms.cameraPosition.value.copy(camera.position);
+   //time update for blocks
+    const now = performance.now() * 0.001;
+
+    const updateTimeUniform = (mesh) => {
+        if (mesh?.material?.uniforms?.time) {
+            mesh.material.uniforms.time.value = now;
+        }
+    };
+
+    updateTimeUniform(baseBlockMesh);
+    if (currentBlock) updateTimeUniform(currentBlock);
+    stackBlocks.forEach(({ mesh }) => updateTimeUniform(mesh));
     // === SMOOTH CAMERA FOLLOW Y ===
     const targetBlock = stackBlocks.length > 0
         ? stackBlocks[stackBlocks.length - 1].mesh
@@ -410,7 +461,7 @@ function animate() {
     camera.position.y += (targetY - camera.position.y) * 0.025; // smooth lerp
     controls.target.y += (targetY - controls.target.y) * 0.025;
 
-    renderer.render(scene, camera);
+     renderer.render(scene, camera);
 }
 
 // Handle window resize
