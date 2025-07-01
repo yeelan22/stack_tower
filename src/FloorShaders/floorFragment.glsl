@@ -9,8 +9,8 @@ void main() {
     vec2 uv = vUv * 2.0 - 1.0;
     
     // Grid parameters
-    float density = 10.0;
-    float lineWidth = 0.045;
+    float density = 13.0;
+    float lineWidth = 0.047;
     float glowPower = 1.5;
     
     // Create grid pattern
@@ -29,7 +29,7 @@ void main() {
  // Distance fade
     
     // Scanline animation
-    float scanline = sin((uv.y + time * 0.5) * 50.0) * 0.1 + 0.9;
+    float scanline = sin((uv.y + time * 0.22) * 40.0) * 0.1 + 0.9;
     
     // Combine effects
     float glowMultiplier = 1.6; // tweak this

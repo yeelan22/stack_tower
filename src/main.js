@@ -12,6 +12,12 @@ import blockVertex from './BlockShaders/blockVertex.glsl';
 
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
+//postprocessing
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+
+
 // Scene setup
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
@@ -21,13 +27,33 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 
-// Lighting
-const ambientLight = new THREE.AmbientLight(0x404040, 1); // soft white light
-scene.add(ambientLight);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
 
-const dirLight = new THREE.DirectionalLight(0xffffff, 0.6);
-dirLight.position.set(5, 10, 7);
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  1.6, // strength
+  0.4, // radius
+  0.85 // threshold
+);
+composer.addPass(bloomPass);
+
+// Lighting
+// Ambient glow
+const ambient = new THREE.AmbientLight(0xff00ff, 0.3); // Pinkish ambient
+scene.add(ambient);
+
+// Main directional light with colored shadow
+const dirLight = new THREE.DirectionalLight(0x00ffff, 1); // Cyan light
+dirLight.position.set(5, 10, 5);
+dirLight.castShadow = true;
 scene.add(dirLight);
+
+// Optional backlight for edge highlighting
+const rimLight = new THREE.PointLight(0xffcc00, 0.7, 30);
+rimLight.position.set(-5, 5, -5);
+scene.add(rimLight);
+
 
 // === 2. Set up Physics Engine ===
 const world = new CANNON.World({
@@ -154,6 +180,81 @@ scene.add(baseBlockMesh);
  
 baseBlockBody.position.set(0, baseHalfExtents.y, 0);
 
+//_______Walls Setup_______//
+function createWallLines({ width, height, depth, count = 300 }) {
+    const geometry = new THREE.BufferGeometry();
+    const positions = [];
+
+    for (let i = 0; i < count; i++) {
+        const side = Math.floor(Math.random() * 4); // pick one of 4 walls
+        const horizontal = Math.random() < 0.3; // 30% chance to be horizontal
+
+        let x = 0, y = 0, z = 0;
+
+        // taller random vertical lines
+        const verticalLen = 0.25 + Math.random() * 6.0;
+
+        // horizontal lines stay short
+        const horizontalLen = 0.25 + Math.random() * 0.8;
+
+        y = Math.random() * height;
+
+        switch (side) {
+            case 0: // back wall (z -)
+                x = (Math.random() - 0.5) * width;
+                z = -depth / 2;
+                break;
+            case 1: // front wall (z +)
+                x = (Math.random() - 0.5) * width;
+                z = depth / 2;
+                break;
+            case 2: // left wall (x -)
+                x = -width / 2;
+                z = (Math.random() - 0.5) * depth;
+                break;
+            case 3: // right wall (x +)
+                x = width / 2;
+                z = (Math.random() - 0.5) * depth;
+                break;
+        }
+
+        if (horizontal) {
+            // horizontal line segment
+            positions.push(
+                x - horizontalLen / 2, y, z,
+                x + horizontalLen / 2, y, z
+            );
+        } else {
+            // vertical line segment (taller)
+            positions.push(
+                x, y - verticalLen / 2, z,
+                x, y + verticalLen / 2, z
+            );
+        }
+    }
+
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+
+    // ✨ Neon-glow-ready material (toneMapped false to bloom correctly!)
+    const material = new THREE.LineBasicMaterial({
+        color: new THREE.Color("#ff00ff"), // hot pink
+        opacity: 1,
+        transparent: true,
+        toneMapped: false,   // important for bloom!
+    });
+
+    const lines = new THREE.LineSegments(geometry, material);
+    lines.name = "wall_lines";
+
+    scene.add(lines);
+}
+
+createWallLines({
+    width: 40,
+    height: 30,
+    depth: 40,
+    count: 300
+});
  
 
 //_______Create the moving block_______//
@@ -396,8 +497,8 @@ function incrementScore() {
 }
 
 function zoomOutCamera() {
-    const finalY = camera.position.y + 12;
-    const finalZ = camera.position.z + 15;
+    const finalY = camera.position.y -4;
+    const finalZ = camera.position.z + 11;
 
     gsap.to(camera.position, {
         y: finalY,
@@ -438,7 +539,7 @@ function animate() {
         mesh.quaternion.copy(body.quaternion);
     }
 
-    gridMaterial.uniforms.time.value = performance.now() * 0.0002;
+    gridMaterial.uniforms.time.value = performance.now() * 0.00099;
     gridMaterial.uniforms.cameraPosition.value.copy(camera.position);
    //time update for blocks
     const now = performance.now() * 0.001;
@@ -457,11 +558,11 @@ function animate() {
         ? stackBlocks[stackBlocks.length - 1].mesh
         : baseBlockMesh;
 
-    const targetY = targetBlock.position.y +3; // camera should be a bit above
-    camera.position.y += (targetY - camera.position.y) * 0.025; // smooth lerp
-    controls.target.y += (targetY - controls.target.y) * 0.025;
+    const targetY = targetBlock.position.y +3.2; // camera should be a bit above
+    camera.position.y += (targetY - camera.position.y -0.2) * 0.025; // smooth lerp
+    controls.target.y += (targetY - controls.target.y -0.2) * 0.025;
 
-     renderer.render(scene, camera);
+    composer.render();
 }
 
 // Handle window resize
