@@ -32,9 +32,9 @@ composer.addPass(new RenderPass(scene, camera));
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  1.6, // strength
+  2.1, // strength
   0.4, // radius
-  0.85 // threshold
+  0.35 // threshold
 );
 composer.addPass(bloomPass);
 
@@ -187,45 +187,52 @@ function createWallLines({ width, height, depth, count = 300 }) {
 
     for (let i = 0; i < count; i++) {
         const side = Math.floor(Math.random() * 4); // pick one of 4 walls
-        const horizontal = Math.random() < 0.3; // 30% chance to be horizontal
+        const isHorizontal = Math.random() < 0.8; // 30% chance to be horizontal
 
         let x = 0, y = 0, z = 0;
 
-        // taller random vertical lines
         const verticalLen = 0.25 + Math.random() * 6.0;
-
-        // horizontal lines stay short
-        const horizontalLen = 0.25 + Math.random() * 0.8;
+        const horizontalLen = 1.4 + Math.random() * 4.0; // 🔼 longer for better glow!
 
         y = Math.random() * height;
 
+        // Wall position setup
         switch (side) {
-            case 0: // back wall (z -)
+            case 0: // back (z-)
                 x = (Math.random() - 0.5) * width;
                 z = -depth / 2;
                 break;
-            case 1: // front wall (z +)
+            case 1: // front (z+)
                 x = (Math.random() - 0.5) * width;
                 z = depth / 2;
                 break;
-            case 2: // left wall (x -)
+            case 2: // left (x-)
                 x = -width / 2;
                 z = (Math.random() - 0.5) * depth;
                 break;
-            case 3: // right wall (x +)
+            case 3: // right (x+)
                 x = width / 2;
                 z = (Math.random() - 0.5) * depth;
                 break;
         }
 
-        if (horizontal) {
-            // horizontal line segment
-            positions.push(
-                x - horizontalLen / 2, y, z,
-                x + horizontalLen / 2, y, z
-            );
+        if (isHorizontal) {
+            // Adjust orientation by wall
+            if (side === 0 || side === 1) {
+                // front/back walls → horizontal lines run in +X
+                positions.push(
+                    x - horizontalLen / 2, y, z,
+                    x + horizontalLen / 2, y, z
+                );
+            } else {
+                // left/right walls → horizontal lines run in +Z
+                positions.push(
+                    x, y, z - horizontalLen / 2,
+                    x, y, z + horizontalLen / 2
+                );
+            }
         } else {
-            // vertical line segment (taller)
+            // Vertical line (Y axis)
             positions.push(
                 x, y - verticalLen / 2, z,
                 x, y + verticalLen / 2, z
@@ -235,12 +242,12 @@ function createWallLines({ width, height, depth, count = 300 }) {
 
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
 
-    // ✨ Neon-glow-ready material (toneMapped false to bloom correctly!)
+    // 🌟 Neon Material
     const material = new THREE.LineBasicMaterial({
-        color: new THREE.Color("#ff00ff"), // hot pink
-        opacity: 1,
+        color: new THREE.Color("#ff00ff"),
         transparent: true,
-        toneMapped: false,   // important for bloom!
+        opacity: 1.2,         // 🔼 slightly boost to enhance bloom
+        toneMapped: false     // crucial for bloom to pop
     });
 
     const lines = new THREE.LineSegments(geometry, material);
@@ -253,9 +260,139 @@ createWallLines({
     width: 40,
     height: 30,
     depth: 40,
-    count: 300
+    count: 200
 });
  
+
+//_______Create the grid lines_______//
+function createGlowingCeilingRectangles({
+    count = 80,
+    ceilingY = 30, // fixed Y level
+    areaSize = { width: 45, depth: 45 },
+    colors = ["#00ffff", "#ff00ff"], // cyan and magenta
+}) {
+    const minWidth = 2.2;
+    const maxWidth = 4.4;
+    const minHeight = 1.2;
+    const maxHeight = 2.5;
+
+    for (let i = 0; i < count; i++) {
+        // Random dimensions
+        const rectWidth = THREE.MathUtils.lerp(minWidth, maxWidth, Math.random());
+        const rectHeight = THREE.MathUtils.lerp(minHeight, maxHeight, Math.random());
+        const frameThickness = 0.06 + Math.random() * 0.04;
+
+        // Random color from the palette
+        const color = new THREE.Color(colors[Math.floor(Math.random() * colors.length)]);
+
+        const mat = new THREE.MeshBasicMaterial({
+            color: color,
+            toneMapped: false,
+            transparent: true,
+            opacity: 1,
+        });
+
+        // Build geometric bars
+        const hBarGeom = new THREE.BoxGeometry(rectWidth, frameThickness, 0.03);
+        const vBarGeom = new THREE.BoxGeometry(frameThickness, rectHeight, 0.03);
+
+        const top = new THREE.Mesh(hBarGeom, mat.clone());
+        top.position.y = rectHeight / 2;
+
+        const bottom = new THREE.Mesh(hBarGeom, mat.clone());
+        bottom.position.y = -rectHeight / 2;
+
+        const left = new THREE.Mesh(vBarGeom, mat.clone());
+        left.position.x = -rectWidth / 2;
+
+        const right = new THREE.Mesh(vBarGeom, mat.clone());
+        right.position.x = rectWidth / 2;
+
+        const group = new THREE.Group();
+        group.add(top, bottom, left, right);
+
+        // Random position within ceiling area (on fixed Y plane)
+        const posX = (Math.random() - 0.5) * areaSize.width;
+        const posZ = (Math.random() - 0.5) * areaSize.depth;
+
+        group.position.set(posX, ceilingY, posZ);
+        group.rotation.x = THREE.MathUtils.degToRad(-90); // facing downward
+
+        scene.add(group);
+    }
+}
+createGlowingCeilingRectangles({
+    count: 30,
+    areaSize: { width: 40, height: 60, depth: 40 },
+    baseHeight: 14,
+    color: "#00ffff"  // You can change this to #ff00ff for pink neon
+});
+
+function createGlowingCeilingLines({
+    count = 100,
+    ceilingY = 18,
+    areaSize = { width: 30, depth: 30 },
+    colors = ["#00ffff", "#ff00ff"],
+    lengthRange = [1.0, 4.0],
+    thickness = 0.05,
+    direction = 'x' // 'x' or 'z'
+}) {
+    for (let i = 0; i < count; i++) {
+        const lineLength = THREE.MathUtils.lerp(lengthRange[0], lengthRange[1], Math.random());
+
+        const geometry = new THREE.BoxGeometry(lineLength, thickness, thickness);
+        const color = new THREE.Color(colors[Math.floor(Math.random() * colors.length)]);
+
+        const material = new THREE.MeshBasicMaterial({
+            color: color,
+            toneMapped: false,
+            transparent: true,
+            opacity: 1
+        });
+
+        const line = new THREE.Mesh(geometry, material);
+
+        // Random ceiling position
+        const posX = (Math.random() - 0.5) * areaSize.width;
+        const posZ = (Math.random() - 0.5) * areaSize.depth;
+        line.position.set(posX, ceilingY, posZ);
+
+        // Rotate consistently based on chosen direction
+        line.rotation.y = direction === 'z' ? Math.PI / 2 : 0;
+
+        scene.add(line);
+
+        // Optional glowing flicker
+        gsap.to(material, {
+            opacity: 0.2 + Math.random() * 0.5,
+            repeat: -1,
+            yoyo: true,
+            duration: 1 + Math.random() * 1.5,
+            delay: Math.random() * 2,
+            ease: "sine.inOut",
+        });
+    }
+}
+
+// Lines all aligned along the X-axis (left to right visually)
+createGlowingCeilingLines({
+    count: 50,
+    ceilingY: 30,
+    areaSize: { width: 40, depth: 40 },
+    colors: ["#00ffff", "#ff00ff"],
+    lengthRange: [1.5, 4],
+    thickness: 0.04,
+    direction: 'x' // or 'z'
+});
+
+createGlowingCeilingLines({
+    count: 90,
+    ceilingY: 30,
+    areaSize: { width: 40, depth: 40 },
+    colors: ["#00ffff", "#ff00ff"],
+    lengthRange: [1.5, 4.5], // Longer than before
+    thickness: 0.05           // Slightly thicker glowing bars
+});
 
 //_______Create the moving block_______//
 
