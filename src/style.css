@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
 body, canvas {
     position: fixed;
     overflow: hidden;
@@ -6,4 +7,209 @@ body, canvas {
     margin: 0;
     padding: 0;
     overflow: hidden;
+}
+
+#messageBox {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 80%;
+  max-width: 600px;
+  padding: 20px 30px;
+  background-color: rgba(0, 0, 0, 0.85);
+  border: 2px solid #cc00cc;
+  color: #00ffff;
+  font-family: "Press Start 2P", system-ui;
+  font-style: normal;
+  font-size: 14px;
+  text-align: center;
+  white-space: pre-line;
+  text-shadow: 0 0 4px #00ffff, 0 0 6px #00ffff;
+  box-shadow: 0 0 10px #cc00cc, 0 0 30px #cc00cc inset;
+  z-index: 1000;
+  display: none;
+}
+.game-over {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 32px;
+    color: #FF00FF; /* Dark Magenta fill */
+    text-align: center;
+    line-height: 1.5;
+    text-transform: uppercase;
+    z-index: 1000;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    
+    /* Glowing pixel + soft shine */
+    text-shadow:
+        /* Outer glow with blur */
+        0 0 8px #00cccc,
+        0 0 12px #00cccc,
+        0 0 18px #00cccc,
+        0 0 24px #00cccc,
+
+        /* Pixel-style cyan outline */
+        -2px -2px #008B8B,
+        2px -2px #008B8B,
+        -2px 2px #008B8B,
+        2px 2px #008B8B,
+        0 -2px #008B8B,
+        0 2px #008B8B,
+        -2px 0 #008B8B,
+        2px 0 #008B8B,
+
+        /* Sharper dark inner edge for retro depth */
+        -6px -6px #330033,
+        6px -6px #330033,
+        -6px 6px #330033,
+        6px 6px #330033;
+}
+
+@keyframes pulse-glow {
+    0%, 100% {
+        text-shadow:
+            0 0 8px #00cccc,
+            0 0 12px #00cccc,
+            0 0 18px #00cccc,
+            0 0 24px #00cccc,
+            -2px -2px #008B8B,
+            2px -2px #008B8B,
+            -2px 2px #008B8B,
+            2px 2px #008B8B,
+            0 -2px #008B8B,
+            0 2px #008B8B,
+            -2px 0 #008B8B,
+            2px 0 #008B8B,
+            -1px -1px #330033,
+            1px -1px #330033,
+            -1px 1px #330033,
+            1px 1px #330033;
+    }
+    50% {
+        text-shadow:
+            0 0 4px #00eeee,
+            0 0 8px #00eeee,
+            0 0 12px #00eeee,
+            0 0 16px #00eeee,
+            -2px -2px #008B8B,
+            2px -2px #008B8B,
+            -2px 2px #008B8B,
+            2px 2px #008B8B,
+            0 -2px #008B8B,
+            0 2px #008B8B,
+            -2px 0 #008B8B,
+            2px 0 #008B8B,
+            -1px -1px #330033,
+            1px -1px #330033,
+            -1px 1px #330033,
+            1px 1px #330033;
+    }
+}
+
+/* Add to .game-over */
+.game-over {
+    animation: pulse-glow 1s infinite ease-in-out;
+}
+
+.none {
+  opacity: 0;
+}
+
+.score-container {
+  position: absolute;
+  top: 20px;
+  right: 30px;
+  text-align: center;
+  color: #00ffff;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.pixel-score-label {
+  font-size: 15px;
+  letter-spacing: 2px;
+  font-family: 'Press Start 2P', system-ui;
+  color: #ff00ff;
+  animation: glowLabel 1.8s ease-in-out infinite alternate;
+  margin-bottom: 6px;
+}
+
+.pixel-score-digits {
+  display: flex;
+  justify-content: center;
+  gap: 3px;
+}
+
+.digit-container {
+  position: relative;
+  width: 20px;
+  height: 26px;
+  overflow: hidden;
+}
+
+.digit-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #00ffff;
+  width: 100%;
+  height: 100%;
+  font-size: 26px;
+  text-align: center;
+  transition: transform 0.3s ease;
+  font-family: 'Press Start 2P', monospace;
+  text-shadow: 0 0 6px #ff00ff, 0 0 10px #00ffff;
+}
+
+@keyframes glowLabel {
+  from {
+    text-shadow: 0 0 3px #ff00ff, 0 0 10px #ff00ff;
+  }
+  to {
+    text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff;
+  }
+}
+.again {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1000;
+  font-family: 'Press Start 2P', cursive;
+  font-size: 18px;
+  padding: 20px 40px;
+  text-transform: uppercase;
+  color: cyan;
+  background: transparent;
+  border: 3px solid #00faff;
+  box-shadow:
+    0 0 5px #0ff,
+    0 0 10px #0ff,
+    0 0 10px #09f,
+    0 0 20px #0ff,
+    inset 0 0 10px #0ff;
+  border-radius: 50px;
+  letter-spacing: 1px;
+  text-shadow:
+    0 0 2px magenta,
+    0 0 5px  magenta,
+    0 0 10px  magenta;
+  background-color: magenta;
+  cursor: pointer;
+  display: inline-block;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+/* Hover effect */
+.again:hover {
+  transform: scale(1.05);
+  box-shadow:
+    0 0 10px #0ff,
+    0 0 20px #0ff,
+    0 0 40px #09f,
+    0 0 60px #0ff,
+    inset 0 0 10px #09f;
 }

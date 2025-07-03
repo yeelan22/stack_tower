@@ -19,6 +19,9 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 
+import { showMessage, handleGameOver, hideMessage, updateScoreDisplay, setupScoreUI } from './UI/UIelements';
+setupScoreUI('000');
+
 // Scene setup
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
@@ -60,6 +63,12 @@ const rimLight = new THREE.PointLight(0xffcc00, 0.7, 30);
 rimLight.position.set(-5, 5, -5);
 scene.add(rimLight);
 
+//=== Display Message ===//
+const startMessage = "🟣 WELCOME TO STACK TOWER 🟣\n\nGet ready to build the highest neon tower\n\n in the galaxy!";
+const playMessage = " CLICK ANYWHERE or PRESS [ENTER] to drop \n\nyour first block!\n\n ";
+showMessage(startMessage, () => {
+  setTimeout(() => showMessage(playMessage), 2000);
+});
 
 // === 2. Set up Physics Engine ===
 const world = new CANNON.World({
@@ -107,14 +116,12 @@ function createNeonBlockMaterial() {
 
 let score = 0;
 let level = 0;
-let gameOver = false;
 
 
 let currentWidth = 5;
 let currentDepth = 5;
 
 let currentBlock = null;
-let time = 0;
 
 let tween = null;
 const droppedBlocks = [];
@@ -440,6 +447,7 @@ addEventListener('keydown', (event) => {
 );
 
 function dropBlock() {
+    hideMessage('messageBox');
     if (!currentBlock) return;
     tween.kill();
 
@@ -473,6 +481,7 @@ function dropBlock() {
 
         if (overlap <= 0) {
             console.log("No overlap — game over");
+            handleGameOver(score, level);
             zoomOutCamera();
             return;
         }
@@ -488,6 +497,7 @@ function dropBlock() {
 
         if (overlap <= 0) {
             console.log("No overlap — game over");
+            handleGameOver(score, level);
             zoomOutCamera();   
             return;
         }
@@ -606,14 +616,15 @@ function dropBlock() {
 }
 
 //Increment Score and move camera
-function incrementScore() {
-    score++;
-    console.log(`Score: ${score}, Level: ${level}`);
+
+ function incrementScore() {
+  score++;
+  updateScoreDisplay(score);
 }
 
 function zoomOutCamera() {
-    const finalY = camera.position.y -4;
-    const finalZ = camera.position.z + 11;
+    const finalY = camera.position.y -8;
+    const finalZ = camera.position.z + 8.5;
 
     gsap.to(camera.position, {
         y: finalY,
@@ -622,11 +633,7 @@ function zoomOutCamera() {
         ease: "power2.inOut"
     });
 
-    gsap.to(controls.target, {
-        y: controls.target.y + 5,
-        duration: 2,
-        ease: "power2.inOut"
-    });
+ 
 }
 
 //____Controlls and animation____//
@@ -685,3 +692,54 @@ window.addEventListener('resize', () => {
 });
 
 animate();
+
+const playAgainButton = document.querySelector('.again');
+playAgainButton.addEventListener('click', restartGame);
+
+function restartGame() {
+    // Reset variables
+    score = 0;
+    level = 0;
+    currentWidth = 5;
+    currentDepth = 5;
+    direction = 'x';
+    currentBlock = null;
+    tween = null;
+
+    // Remove blocks from scene and physics
+    for (const { mesh, body } of stackBlocks) {
+        scene.remove(mesh);
+        world.removeBody(body);
+        mesh.geometry.dispose();
+        if (mesh.material?.dispose) mesh.material.dispose();
+    }
+    for (const { mesh, body } of fallingBlocks) {
+        scene.remove(mesh);
+        world.removeBody(body);
+        mesh.geometry.dispose();
+        if (mesh.material?.dispose) mesh.material.dispose();
+    }
+    stackBlocks.length = 0;
+    fallingBlocks.length = 0;
+
+    // Reset camera
+    gsap.to(camera.position, {
+        y: 5,
+        z: 7.5,
+        duration: 1,
+        ease: "power2.out"
+    });
+
+    updateScoreDisplay(score);
+    gsap.to(playAgainButton , {
+        opacity: 0,
+        scale: 0.8,
+        duration: 0.5,
+        onComplete: () => {
+            playAgainButton.style.display = 'none';
+        }
+    })
+
+    spawnMovingBlock(currentWidth);
+}
+

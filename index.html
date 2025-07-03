@@ -10,7 +10,22 @@
   <body>
     <div id="app">
       <canvas class="canvas"></canvas>
+      <div id="messageBox" class="neon-box"></div>
+        <div class="game-over none">
+          <div class="1"> GAME </div>
+          <div class="2"> OVER </div>
+        </div>
     </div>
+     <div class="score-container">
+  <div class="pixel-score-label">SCORE</div>
+  <div id="scoreDisplay" class="pixel-score-digits">
+    <!-- Digits dynamically inserted here -->
+  </div>
+</div>
+  <button class="again none">GO AGAIN</button>
+
+  <!-- Message box -->
+  <div id="messageBox" class="message-box hidden"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
