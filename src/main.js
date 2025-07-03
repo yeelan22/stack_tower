@@ -35,7 +35,7 @@ const composer = enableEffects ? new EffectComposer(renderer) : null;
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
   1.0, // strength
-  0.3, // radius
+  0.2, // radius
   0.35 // threshold
 );
 if (composer) {
@@ -52,7 +52,6 @@ scene.add(ambient);
 // Main directional light with colored shadow
 const dirLight = new THREE.DirectionalLight(0x00ffff, 1); // Cyan light
 dirLight.position.set(5, 10, 5);
-dirLight.castShadow = true;
 scene.add(dirLight);
 
 // Optional backlight for edge highlighting
@@ -202,84 +201,52 @@ scene.add(baseBlockMesh);
 baseBlockBody.position.set(0, baseHalfExtents.y, 0);
 
 //_______Walls Setup_______//
-function createWallLines({ width, height, depth, count = 300 }) {
-    const geometry = new THREE.BufferGeometry();
-    const positions = [];
+function createInstancedWallLines({ width, height, depth, count = 300 }) {
+  const allowedSides = [0, 2, 3];
+  const verticalGeom = new THREE.BoxGeometry(0.04, 1.0, 0.04);
+  const horizontalGeom = new THREE.BoxGeometry(2.0, 0.04, 0.04);
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color("#ff00ff"),
+    transparent: true,
+    opacity: 1.2,
+    toneMapped: false
+  });
 
-    for (let i = 0; i < count; i++) {
-        const allowedSides = [0, 2, 3]; 
-        const side = allowedSides[Math.floor(Math.random() * allowedSides.length)]; // pick one of 4 walls
-        const isHorizontal = Math.random() < 0.8; // 30% chance to be horizontal
+  const verticalMesh = new THREE.InstancedMesh(verticalGeom, material, count);
+  const horizontalMesh = new THREE.InstancedMesh(horizontalGeom, material, count);
+  let vIndex = 0, hIndex = 0;
+  const dummy = new THREE.Object3D();
 
-        let x = 0, y = 0, z = 0;
+  for (let i = 0; i < count; i++) {
+    const side = allowedSides[Math.floor(Math.random() * allowedSides.length)];
+    const isHorizontal = Math.random() < 0.8;
+    const y = Math.random() * height;
+    let x = 0, z = 0;
 
-        const verticalLen = 0.25 + Math.random() * 6.0;
-        const horizontalLen = 1.4 + Math.random() * 4.0; // 🔼 longer for better glow!
-
-        y = Math.random() * height;
-
-        // Wall position setup
-        switch (side) {
-            case 0: // back (z-)
-                x = (Math.random() - 0.5) * width;
-                z = -depth / 2;
-                break;
-            case 2: // left (x-)
-                x = -width / 2;
-                z = (Math.random() - 0.5) * depth;
-                break;
-            case 3: // right (x+)
-                x = width / 2;
-                z = (Math.random() - 0.5) * depth;
-                break;
-        }
-
-        if (isHorizontal) {
-            // Adjust orientation by wall
-            if (side === 0 || side === 1) {
-                // front/back walls → horizontal lines run in +X
-                positions.push(
-                    x - horizontalLen / 2, y, z,
-                    x + horizontalLen / 2, y, z
-                );
-            } else {
-                // left/right walls → horizontal lines run in +Z
-                positions.push(
-                    x, y, z - horizontalLen / 2,
-                    x, y, z + horizontalLen / 2
-                );
-            }
-        } else {
-            // Vertical line (Y axis)
-            positions.push(
-                x, y - verticalLen / 2, z,
-                x, y + verticalLen / 2, z
-            );
-        }
+    switch (side) {
+      case 0: z = -depth / 2; x = (Math.random() - 0.5) * width; break;
+      case 2: x = -width / 2; z = (Math.random() - 0.5) * depth; break;
+      case 3: x = width / 2; z = (Math.random() - 0.5) * depth; break;
     }
 
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    dummy.position.set(x, y, z);
+    if (!isHorizontal) {
+      dummy.updateMatrix();
+      verticalMesh.setMatrixAt(vIndex++, dummy.matrix);
+    } else {
+      if (side === 2 || side === 3) dummy.rotation.y = Math.PI / 2;
+      else dummy.rotation.y = 0;
+      dummy.updateMatrix();
+      horizontalMesh.setMatrixAt(hIndex++, dummy.matrix);
+    }
+  }
 
-    // 🌟 Neon Material
-    const material = new THREE.LineBasicMaterial({
-        color: new THREE.Color("#ff00ff"),
-        transparent: true,
-        opacity: 1.2,         // 🔼 slightly boost to enhance bloom
-        toneMapped: false     // crucial for bloom to pop
-    });
-
-    const lines = new THREE.LineSegments(geometry, material);
-    lines.name = "wall_lines";
-
-    scene.add(lines);
+  verticalMesh.count = vIndex;
+  horizontalMesh.count = hIndex;
+  scene.add(verticalMesh);
+  scene.add(horizontalMesh);
 }
 
-createWallLines({
-    width: 30,
-    height: 30,
-    depth: 30,
-    count: 140
-});
  
 //mirrors
 
@@ -347,63 +314,36 @@ createGlowingCeilingRectangles({
     color: "#00ffff"  // You can change this to #ff00ff for pink neon
 });
 
-function createGlowingCeilingLines({
-    count = 100,
-    ceilingY = 18,
-    areaSize = { width: 30, depth: 30 },
-    colors = ["#00ffff", "#ff00ff"],
-    lengthRange = [1.0, 4.0],
-    thickness = 0.05,
-    direction = 'x' // 'x' or 'z'
-}) {
-    for (let i = 0; i < count; i++) {
-        const lineLength = THREE.MathUtils.lerp(lengthRange[0], lengthRange[1], Math.random());
+function createInstancedCeilingLines({ count = 100, ceilingY = 18, areaSize = { width: 30, depth: 30 }, colors = ["#00ffff", "#ff00ff"], lengthRange = [1.0, 4.0], thickness = 0.05 }) {
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color("#00ffff"), // one color only to keep instancing simple
+    toneMapped: false,
+    transparent: true,
+    opacity: 1
+  });
 
-        const geometry = new THREE.BoxGeometry(lineLength, thickness, thickness);
-        const color = new THREE.Color(colors[Math.floor(Math.random() * colors.length)]);
+  const geometry = new THREE.BoxGeometry(1, thickness, thickness);
+  const mesh = new THREE.InstancedMesh(geometry, material, count);
+  const dummy = new THREE.Object3D();
 
-        const material = new THREE.MeshBasicMaterial({
-            color: color,
-            toneMapped: false,
-            transparent: true,
-            opacity: 1
-        });
+  for (let i = 0; i < count; i++) {
+    const length = THREE.MathUtils.lerp(lengthRange[0], lengthRange[1], Math.random());
+    dummy.scale.set(length, 1, 1);
+    dummy.position.set(
+      (Math.random() - 0.5) * areaSize.width,
+      ceilingY,
+      (Math.random() - 0.5) * areaSize.depth
+    );
+    dummy.rotation.y = 0;
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
 
-        const line = new THREE.Mesh(geometry, material);
-
-        // Random ceiling position
-        const posX = (Math.random() - 0.5) * areaSize.width;
-        const posZ = (Math.random() - 0.5) * areaSize.depth;
-        line.position.set(posX, ceilingY, posZ);
-
-        // Rotate consistently based on chosen direction
-        line.rotation.y = direction === 'z' ? Math.PI / 2 : 0;
-
-        scene.add(line);
-
-        // Optional glowing flicker
-        gsap.to(material, {
-            opacity: 0.2 + Math.random() * 0.5,
-            repeat: -1,
-            yoyo: true,
-            duration: 1 + Math.random() * 1.5,
-            delay: Math.random() * 2,
-            ease: "sine.inOut",
-        });
-    }
+  scene.add(mesh);
 }
 
-// Lines all aligned along the X-axis (left to right visually)
-createGlowingCeilingLines({
-    count: 20,
-    ceilingY: 30,
-    areaSize: { width: 40, depth: 40 },
-    colors: ["#00ffff", "#ff00ff"],
-    lengthRange: [1.5, 4],
-    thickness: 0.04,
-    direction: 'x' // or 'z'
-});
-
+createInstancedWallLines({ width: 30, height: 30, depth: 30, count: 140 });
+createInstancedCeilingLines({ count: 20, ceilingY: 30, areaSize: { width: 40, depth: 40 } });
 
 //_______Create the moving block_______//
 
