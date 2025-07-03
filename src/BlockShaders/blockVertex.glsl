@@ -1,8 +1,10 @@
-// blockVertex.glsl
-attribute vec3 aBarycentric;
-varying vec3 vBarycentric;
+varying vec3 vNormal;
+varying vec3 vWorldPosition;
 
 void main() {
-    vBarycentric = aBarycentric;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    vNormal = normalize(normalMatrix * normal);
+    vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+    vWorldPosition = worldPosition.xyz;
+
+    gl_Position = projectionMatrix * viewMatrix * worldPosition;
 }

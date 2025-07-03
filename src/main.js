@@ -26,6 +26,8 @@ const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.set(5, 5, 7);
+camera.layers.enable(0); // default layer: all normal objects
+camera.layers.enable(1); // for reflector to see its layer
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -83,7 +85,7 @@ function createBoxWithBarycentric(width, height, depth) {
         'aBarycentric',
         new THREE.Float32BufferAttribute(barycentrics, 3)
     );
-
+ 
     return geometry;
 }
 
@@ -93,14 +95,15 @@ function createNeonBlockMaterial() {
         fragmentShader: blockFragment,
         uniforms: {
             time: { value: 0 },
-            colorA: { value: new THREE.Color("#43A5C4") }, // Cyan (ycolor from floor)
-            colorB: { value: new THREE.Color("#AE4585") }, // Magenta (color from floor)
+            colorA: { value: new THREE.Color("#00ffff") },
+            colorB: { value: new THREE.Color("#ff00ff") },
         },
-        side: THREE.DoubleSide,
+        side: THREE.FrontSide,
         transparent: false,
         depthWrite: true,
     });
 }
+
 // === 3. Initialize Variables ===
 
 let score = 0;
@@ -163,13 +166,16 @@ gridFloor.position.z = 0;
 //Floor Reflector
 const mirrorGeo = new THREE.PlaneGeometry(30, 30); // same as your existing floor
 const floorMirror = new Reflector(mirrorGeo, {
-    clipBias: 0.003,
+    clipBias: 0.01, // slightly more to avoid overreflection
     textureWidth: window.innerWidth * window.devicePixelRatio,
     textureHeight: window.innerHeight * window.devicePixelRatio,
-    color: 0x111111,
-    recursion: 1,
+    color: 0x000000, // darker = less visible reflection
+    recursion: 0, // no recursive reflections
     encoding: THREE.sRGBEncoding
 });
+
+floorMirror.layers.set(1); // Reflector only sees objects in layer 1
+
 
 floorMirror.rotation.x = -Math.PI / 2;
 floorMirror.position.y = -0.71; // just below your grid floor
@@ -195,6 +201,7 @@ const baseBlockMesh = new THREE.Mesh(
 
 baseBlockMesh.position.set(0, baseHalfExtents.y, 0);
 baseBlockMesh.userData.width = 5; // ✅ Add this line
+baseBlockMesh.layers.set(0);
 scene.add(baseBlockMesh);
 
  
