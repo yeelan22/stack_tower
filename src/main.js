@@ -17,6 +17,9 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
+//Reflections
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+
 
 // Scene setup
 const canvas = document.querySelector('.canvas');
@@ -27,16 +30,19 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-
+const enableEffects = window.innerWidth > 800;
+const composer = enableEffects ? new EffectComposer(renderer) : null;
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
-  2.1, // strength
-  0.4, // radius
+  1.0, // strength
+  0.3, // radius
   0.35 // threshold
 );
-composer.addPass(bloomPass);
+if (composer) {
+  composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(bloomPass);
+}
+
 
 // Lighting
 // Ambient glow
@@ -153,8 +159,23 @@ const gridFloor = new THREE.Mesh(
 gridFloor.rotation.x = -Math.PI / 2;
 gridFloor.position.y = -0.5;
 gridFloor.position.z = 0;
-scene.add(gridFloor);
 
+
+//Floor Reflector
+const mirrorGeo = new THREE.PlaneGeometry(30, 30); // same as your existing floor
+const floorMirror = new Reflector(mirrorGeo, {
+    clipBias: 0.003,
+    textureWidth: window.innerWidth * window.devicePixelRatio,
+    textureHeight: window.innerHeight * window.devicePixelRatio,
+    color: 0x111111,
+    recursion: 1,
+    encoding: THREE.sRGBEncoding
+});
+
+floorMirror.rotation.x = -Math.PI / 2;
+floorMirror.position.y = -0.71; // just below your grid floor
+scene.add(floorMirror);
+scene.add(gridFloor);
 //_______Base Block Setup_______//
 
 
@@ -186,7 +207,8 @@ function createWallLines({ width, height, depth, count = 300 }) {
     const positions = [];
 
     for (let i = 0; i < count; i++) {
-        const side = Math.floor(Math.random() * 4); // pick one of 4 walls
+        const allowedSides = [0, 2, 3]; 
+        const side = allowedSides[Math.floor(Math.random() * allowedSides.length)]; // pick one of 4 walls
         const isHorizontal = Math.random() < 0.8; // 30% chance to be horizontal
 
         let x = 0, y = 0, z = 0;
@@ -201,10 +223,6 @@ function createWallLines({ width, height, depth, count = 300 }) {
             case 0: // back (z-)
                 x = (Math.random() - 0.5) * width;
                 z = -depth / 2;
-                break;
-            case 1: // front (z+)
-                x = (Math.random() - 0.5) * width;
-                z = depth / 2;
                 break;
             case 2: // left (x-)
                 x = -width / 2;
@@ -257,12 +275,13 @@ function createWallLines({ width, height, depth, count = 300 }) {
 }
 
 createWallLines({
-    width: 40,
+    width: 30,
     height: 30,
-    depth: 40,
-    count: 200
+    depth: 30,
+    count: 140
 });
  
+//mirrors
 
 //_______Create the grid lines_______//
 function createGlowingCeilingRectangles({
@@ -322,8 +341,8 @@ function createGlowingCeilingRectangles({
     }
 }
 createGlowingCeilingRectangles({
-    count: 30,
-    areaSize: { width: 40, height: 60, depth: 40 },
+    count: 15,
+    areaSize: { width: 30, height: 60, depth: 30 },
     baseHeight: 14,
     color: "#00ffff"  // You can change this to #ff00ff for pink neon
 });
@@ -376,7 +395,7 @@ function createGlowingCeilingLines({
 
 // Lines all aligned along the X-axis (left to right visually)
 createGlowingCeilingLines({
-    count: 50,
+    count: 20,
     ceilingY: 30,
     areaSize: { width: 40, depth: 40 },
     colors: ["#00ffff", "#ff00ff"],
@@ -385,14 +404,6 @@ createGlowingCeilingLines({
     direction: 'x' // or 'z'
 });
 
-createGlowingCeilingLines({
-    count: 90,
-    ceilingY: 30,
-    areaSize: { width: 40, depth: 40 },
-    colors: ["#00ffff", "#ff00ff"],
-    lengthRange: [1.5, 4.5], // Longer than before
-    thickness: 0.05           // Slightly thicker glowing bars
-});
 
 //_______Create the moving block_______//
 
@@ -651,9 +662,6 @@ function zoomOutCamera() {
     });
 }
 
- 
-
-
 //____Controlls and animation____//
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -699,7 +707,12 @@ function animate() {
     camera.position.y += (targetY - camera.position.y -0.2) * 0.025; // smooth lerp
     controls.target.y += (targetY - controls.target.y -0.2) * 0.025;
 
-    composer.render();
+    if (composer) {
+        composer.render();
+    } else {
+        renderer.render(scene, camera);
+    }
+
 }
 
 // Handle window resize
