@@ -10,8 +10,6 @@ import floorVertex from './FloorShaders/floorVertex.glsl';
 import blockFragment from './BlockShaders/blockFragment.glsl';
 import blockVertex from './BlockShaders/blockVertex.glsl';
 
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-
 //postprocessing
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -25,9 +23,10 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(5, 5, 7);
+camera.position.set(0, 5, 7.5);
 camera.layers.enable(0); // default layer: all normal objects
 camera.layers.enable(1); // for reflector to see its layer
+camera.layers.enable(2);
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -163,18 +162,37 @@ gridFloor.position.y = -0.5;
 gridFloor.position.z = 0;
 
 
-//Floor Reflector
+ //Floor Reflector
 const mirrorGeo = new THREE.PlaneGeometry(30, 30); // same as your existing floor
 const floorMirror = new Reflector(mirrorGeo, {
-    clipBias: 0.01, // slightly more to avoid overreflection
+    clipBias: 0.01,
     textureWidth: window.innerWidth * window.devicePixelRatio,
     textureHeight: window.innerHeight * window.devicePixelRatio,
-    color: 0x000000, // darker = less visible reflection
-    recursion: 0, // no recursive reflections
+    color: 0x000000,
+    recursion: 0,
     encoding: THREE.sRGBEncoding
 });
 
-floorMirror.layers.set(1); // Reflector only sees objects in layer 1
+floorMirror.layers.set(1); // The mirror mesh itself is in layer 1
+
+// =================== START: ADD THIS CODE ===================
+// This is the key to selective reflection.
+const originalOnBeforeRender = floorMirror.onBeforeRender;
+
+floorMirror.onBeforeRender = (renderer, scene, camera) => {
+    // Temporarily remove the blocks (layer 2) from the camera's view
+    // for the reflection rendering pass.
+    const originalMask = camera.layers.mask;
+    camera.layers.disable(2);
+
+    // Call the original Reflector's render logic
+    originalOnBeforeRender.call(floorMirror, renderer, scene, camera);
+
+    // Restore the camera's original layers so it can see the blocks
+    // in the main render pass.
+    camera.layers.mask = originalMask;
+};
+// =================== END: ADD THIS CODE ===================
 
 
 floorMirror.rotation.x = -Math.PI / 2;
@@ -201,7 +219,7 @@ const baseBlockMesh = new THREE.Mesh(
 
 baseBlockMesh.position.set(0, baseHalfExtents.y, 0);
 baseBlockMesh.userData.width = 5; // ✅ Add this line
-baseBlockMesh.layers.set(0);
+baseBlockMesh.layers.set(2);
 scene.add(baseBlockMesh);
 
  
@@ -370,6 +388,8 @@ function spawnMovingBlock(width = 5, depth = 5) {
         createBoxWithBarycentric(w, height, d),
         createNeonBlockMaterial()
     );
+    
+    blockMesh.layers.set(2); 
 
     blockMesh.userData = {
         width: w,
@@ -610,12 +630,8 @@ function zoomOutCamera() {
 }
 
 //____Controlls and animation____//
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.05;
 
 function animate() {
-    controls.update();
     requestAnimationFrame(animate);
     // Step physics
     world.step(1 / 60);
@@ -652,7 +668,6 @@ function animate() {
 
     const targetY = targetBlock.position.y +3.2; // camera should be a bit above
     camera.position.y += (targetY - camera.position.y -0.2) * 0.025; // smooth lerp
-    controls.target.y += (targetY - controls.target.y -0.2) * 0.025;
 
     if (composer) {
         composer.render();

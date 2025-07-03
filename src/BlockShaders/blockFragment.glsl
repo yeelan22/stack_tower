@@ -14,7 +14,7 @@ void main() {
     float f = fresnel(normalize(vNormal), viewDir);
 
     vec3 neonGradient = mix(colorA, colorB, 0.5 + 0.5 * sin(time));
-    vec3 rim = neonGradient * f * 0.5;
+    vec3 rim = neonGradient * f * 0.75;
 
     vec3 baseColor = vec3(0.05); // Dark chrome base
     vec3 color = baseColor + rim;
