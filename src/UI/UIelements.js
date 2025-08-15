@@ -21,13 +21,16 @@ export function showMessage(message, callback) {
 }
 
 // Later, on game over:
-export function handleGameOver() {
+export function handleGameOver(score, level, setGameOverFlag) {
+  if (typeof setGameOverFlag === 'function') {
+    setGameOverFlag(true); // ✅ Notify main.js
+  }
+
   const gameOver = document.querySelector('.game-over');
   const againButton = document.querySelector('.again');
 
   const tl = gsap.timeline({ defaults: { ease: 'power1.inOut' } });
 
-  // Step 1: Show the "Game Over" text
   tl.fromTo(
     gameOver,
     {
@@ -44,26 +47,20 @@ export function handleGameOver() {
       scale: 1.5,
     }
   )
-
-  // Step 2: Pause briefly while "Game Over" is visible
   .to(gameOver, {
     duration: 0.5,
-    delay: 0.5, // Slight pause before exit
+    delay: 0.5,
   })
-
-  // Step 3: Animate "Game Over" out
   .to(gameOver, {
     duration: 0.8,
     opacity: 0,
     scale: 0.9,
     y: -40,
-    ease: 'power2.in', // Faster out
+    ease: 'power2.in',
     onComplete: () => {
-      gameOver.style.display = 'none'; // Hide after fade
-    }
+      gameOver.style.display = 'none';
+    },
   })
-
-  // Step 4: Animate in the "Play Again" button
   .fromTo(
     againButton,
     {
@@ -79,6 +76,9 @@ export function handleGameOver() {
       y: 0,
       scale: 1,
       ease: 'back.out(1.7)',
+      onStart: () => {
+        againButton.style.pointerEvents = 'auto';
+      },
     }
   );
 }
@@ -103,7 +103,8 @@ export function hideMessage(message) {
 
 const scoreDisplayEl = document.getElementById('scoreDisplay');
 
-let previousScore = '000';
+// In UIelements.js
+export let previousScore = '000';
 
 /**
  * Creates the digit containers initially (on full render).

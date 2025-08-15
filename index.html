@@ -26,6 +26,27 @@
 
   <!-- Message box -->
   <div id="messageBox" class="message-box hidden"></div>
+
+  <!-- Add this to your HTML -->
+   <!-- Loading Screen HTML -->
+<div id="loadingScreen" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+    background: black; z-index: 9999; display: flex; flex-direction: column; 
+    justify-content: center; align-items: center; pointer-events: auto;">
+    
+    <!-- Lottie Animation Container -->
+    <div id="lottieContainer" style="width: 200px; height: 200px;"></div>
+    
+    <!-- Loading Text Container -->
+    <div style="text-align: center; margin-top: 20px;">
+        <div style="color: white; font-size: 24px; margin-bottom: 10px;">
+            Loading Pixel Magic...
+        </div>
+        <div id="progressText" style="color: #00ffff; font-size: 20px;">
+            0%
+        </div>
+    </div>
+</div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/lottie-web/5.12.2/lottie.min.js"></script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

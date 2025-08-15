@@ -213,3 +213,34 @@ body, canvas {
     0 0 60px #0ff,
     inset 0 0 10px #09f;
 }
+
+/* Add to your CSS file */
+#loadingScreen {
+    background: linear-gradient(to bottom, #000000, #1a1a1a);
+    font-family: 'Arial', sans-serif;
+}
+
+#progressText {
+    font-weight: bold;
+    text-shadow: 0 0 10px #00ffff;
+    animation: glow 1.5s ease-in-out infinite alternate;
+}
+
+@keyframes glow {
+    from {
+        text-shadow: 0 0 5px #00ffff, 0 0 10px #00ffff;
+    }
+    to {
+        text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff;
+    }
+}
+
+/* Optional: Add a fade-in animation for the loading screen */
+#loadingScreen {
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}

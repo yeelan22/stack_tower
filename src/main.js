@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import lottie from 'lottie-web';
 import gsap from 'gsap';
 
 // === 1. Initialize Game ===
@@ -19,9 +20,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 
-import { showMessage, handleGameOver, hideMessage, updateScoreDisplay, setupScoreUI } from './UI/UIelements';
+import { showMessage, handleGameOver, hideMessage, updateScoreDisplay, setupScoreUI, previousScore } from './UI/UIelements';
 setupScoreUI('000');
-
+//messages:
+const startMessage = "🟣 WELCOME TO STACK TOWER 🟣\n\nGet ready to build the highest neon tower\n\n in the galaxy!";
+const playMessage = " CLICK ANYWHERE or PRESS [ENTER] to drop \n\nyour first block!\n\n ";
 // Scene setup
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
@@ -34,6 +37,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 
+
+//=== Post-processing setup ===//
 const enableEffects = window.innerWidth > 800;
 const composer = enableEffects ? new EffectComposer(renderer) : null;
 const bloomPass = new UnrealBloomPass(
@@ -47,7 +52,90 @@ if (composer) {
   composer.addPass(bloomPass);
 }
 
+//=== Sounds ===//
+let totalAssets = 3; // You have 3 audio files to load
+let loadedAssets = 0;
 
+const lottieAnimation = lottie.loadAnimation({
+    container: document.getElementById('lottieContainer'),
+    renderer: 'svg',
+    loop: true,
+    autoplay: true,
+    path: '/Assets/animatedIcon.json' // Replace with your Lottie file path
+});
+
+// Updated progress function with smoother percentage animation
+let currentDisplayedProgress = 0;
+
+function updateLoadingProgress() {
+    loadedAssets++;
+    const targetProgress = Math.round((loadedAssets / totalAssets) * 100);
+    
+    // Animate the percentage smoothly
+    const animateProgress = () => {
+        if (currentDisplayedProgress < targetProgress) {
+            currentDisplayedProgress++;
+            document.getElementById('progressText').textContent = `${currentDisplayedProgress}%`;
+            requestAnimationFrame(animateProgress);
+        }
+    };
+    animateProgress();
+    
+    if (loadedAssets === totalAssets) {
+        const loadingScreen = document.getElementById('loadingScreen');
+        loadingScreen.style.transition = 'opacity 0.5s ease-out';
+        loadingScreen.style.opacity = '0';
+        
+        // Stop Lottie animation when loading is complete
+        lottieAnimation.stop();
+        
+        setTimeout(() => {
+            gameLoaded = true;
+            loadingScreen.style.display = 'none';
+            
+            // Show welcome messages in sequence
+            showMessage(startMessage, () => {
+                setTimeout(() => showMessage(playMessage), 2000);
+            });
+        }, 500);
+    }
+}
+// First, create the Audio objects
+const listener = new THREE.AudioListener();
+camera.add(listener);
+
+let bgMusic;
+const sliceSound = new THREE.Audio(listener);  // Add this
+const gameOverSound = new THREE.Audio(listener);  // Add this
+let audioReady = false;
+
+const audioLoader = new THREE.AudioLoader();
+
+// Then load the audio buffers
+audioLoader.load('/Assets/bg.mp3', (buffer) => {
+    bgMusic = new THREE.Audio(listener);
+    bgMusic.setBuffer(buffer);
+    bgMusic.setLoop(true);
+    bgMusic.setVolume(0.3);
+    audioReady = true;
+    updateLoadingProgress();
+}, 
+(progress) => {
+    const percentage = Math.round((progress.loaded / progress.total) * 100);
+    document.getElementById('progressText').textContent = `${percentage}%`;
+});
+
+audioLoader.load('/Assets/slice.mp3', (buffer) => {
+    sliceSound.setBuffer(buffer);
+    sliceSound.setVolume(0.4);
+    updateLoadingProgress();
+});
+
+audioLoader.load('/Assets/fail.mp3', (buffer) => {
+    gameOverSound.setBuffer(buffer);
+    gameOverSound.setVolume(0.7);
+    updateLoadingProgress();
+});
 // Lighting
 // Ambient glow
 const ambient = new THREE.AmbientLight(0xff00ff, 0.3); // Pinkish ambient
@@ -62,13 +150,6 @@ scene.add(dirLight);
 const rimLight = new THREE.PointLight(0xffcc00, 0.7, 30);
 rimLight.position.set(-5, 5, -5);
 scene.add(rimLight);
-
-//=== Display Message ===//
-const startMessage = "🟣 WELCOME TO STACK TOWER 🟣\n\nGet ready to build the highest neon tower\n\n in the galaxy!";
-const playMessage = " CLICK ANYWHERE or PRESS [ENTER] to drop \n\nyour first block!\n\n ";
-showMessage(startMessage, () => {
-  setTimeout(() => showMessage(playMessage), 2000);
-});
 
 // === 2. Set up Physics Engine ===
 const world = new CANNON.World({
@@ -116,12 +197,17 @@ function createNeonBlockMaterial() {
 
 let score = 0;
 let level = 0;
+let gameIsOver = false;
 
+function setGameOverFlag(value) {
+  gameIsOver = value;
+}
 
 let currentWidth = 5;
 let currentDepth = 5;
 
 let currentBlock = null;
+let gameLoaded = false;
 
 let tween = null;
 const droppedBlocks = [];
@@ -382,6 +468,9 @@ createInstancedCeilingLines({ count: 20, ceilingY: 30, areaSize: { width: 40, de
 function spawnMovingBlock(width = 5, depth = 5) {
     const height = 0.7;
 
+    if (currentBlock) gsap.killTweensOf(currentBlock.position);
+
+
     // Get last block on stack or base block
     const lastBlock = stackBlocks.length > 0
         ? stackBlocks[stackBlocks.length - 1].mesh
@@ -438,8 +527,18 @@ function spawnMovingBlock(width = 5, depth = 5) {
 spawnMovingBlock(currentWidth);
 
 //_______Create the falling block_______//
-addEventListener('click', dropBlock);
+addEventListener('click', () => {
+    if (!gameLoaded) {
+        event.preventDefault();
+        return;
+    }
+    dropBlock();
+});
 addEventListener('keydown', (event) => {
+    if (!gameLoaded) {
+        event.preventDefault();
+        return;
+    }
     if (event.key === 'space' || event.key === 'Enter') {
         dropBlock();
     }
@@ -447,9 +546,18 @@ addEventListener('keydown', (event) => {
 );
 
 function dropBlock() {
+     if (bgMusic && !bgMusic.isPlaying) {
+        listener.context.resume().then(() => {
+            bgMusic.play();
+        });
+    }
+
+    if (gameIsOver) return;  
+
     hideMessage('messageBox');
+
     if (!currentBlock) return;
-    tween.kill();
+    tween?.kill();
 
     const { width, height, depth } = currentBlock.userData;
     const baseTop = baseBlockBody.position.y + baseHalfExtents.y * 2;
@@ -481,7 +589,8 @@ function dropBlock() {
 
         if (overlap <= 0) {
             console.log("No overlap — game over");
-            handleGameOver(score, level);
+            handleGameOver(score, level, setGameOverFlag)
+            gameOverSound.play();
             zoomOutCamera();
             return;
         }
@@ -498,7 +607,9 @@ function dropBlock() {
         if (overlap <= 0) {
             console.log("No overlap — game over");
             handleGameOver(score, level);
-            zoomOutCamera();   
+            gameOverSound.play();
+            zoomOutCamera(); 
+
             return;
         }
     }
@@ -541,59 +652,72 @@ function dropBlock() {
     stackBlocks.push({ mesh: currentBlock, body: overlapBody });
 
     // Handle overhang piece
-    if (overhang > 0.05) {
-        const overhangWidth = direction === 'x' ? overhang : newWidth;
-        const overhangDepth = direction === 'z' ? overhang : newDepth;
-        const directionSign = delta > 0 ? 1 : -1;
+    // Replace the overhang piece creation code in dropBlock() with this:
+if (overhang > 0.05) {
+    sliceSound.play();
+    const overhangWidth = direction === 'x' ? overhang : newWidth;
+    const overhangDepth = direction === 'z' ? overhang : newDepth;
+    const directionSign = delta > 0 ? 1 : -1;
 
-        let overhangX = currentBlock.position.x;
-        let overhangZ = currentBlock.position.z;
+    let overhangX = currentBlock.position.x;
+    let overhangZ = currentBlock.position.z;
 
-        if (direction === 'x') {
-            overhangX = currentBlock.position.x + directionSign * (newWidth / 2 + overhangWidth / 2);
-        } else {
-            overhangZ = currentBlock.position.z + directionSign * (newDepth / 2 + overhangDepth / 2);
-        }
-
-        const overhangGeom = new THREE.BoxGeometry(overhangWidth, height, overhangDepth);
-        const overhangMat = new THREE.MeshStandardMaterial({
-            color: 0xff0000,
-            transparent: true,
-            opacity: 1,
-        });
-        const overhangMesh = new THREE.Mesh(overhangGeom, overhangMat);
-        overhangMesh.position.set(overhangX, snappedY, overhangZ);
-        scene.add(overhangMesh);
-
-        const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, height / 2, overhangDepth / 2));
-        const overhangBody = new CANNON.Body({
-            mass: 1,
-            shape: overhangShape,
-            position: new CANNON.Vec3(overhangX, snappedY, overhangZ),
-        });
-        world.addBody(overhangBody);
-
-        fallingBlocks.push({ mesh: overhangMesh, body: overhangBody });
-
-        // Animate falling and fading
-        gsap.to(overhangMesh.position, {
-            y: overhangMesh.position.y - 5,
-            duration: 1.2,
-            ease: "power1.in"
-        });
-        gsap.to(overhangMat, {
-            opacity: 0,
-            duration: 1.2,
-            ease: "power1.in",
-            onComplete: () => {
-                scene.remove(overhangMesh);
-                world.removeBody(overhangBody);
-                overhangMesh.geometry.dispose();
-                overhangMat.dispose();
-            }
-        });
+    if (direction === 'x') {
+        overhangX = currentBlock.position.x + directionSign * (newWidth / 2 + overhangWidth / 2);
+    } else {
+        overhangZ = currentBlock.position.z + directionSign * (newDepth / 2 + overhangDepth / 2);
     }
 
+    // Create overhang mesh with same material as stacking blocks
+    const overhangGeom = createBoxWithBarycentric(overhangWidth, height, overhangDepth);
+    const overhangMesh = new THREE.Mesh(
+        overhangGeom,
+        createNeonBlockMaterial()
+    );
+    
+    overhangMesh.layers.set(2); // Same layer as stacking blocks
+    overhangMesh.position.set(overhangX, snappedY, overhangZ);
+    scene.add(overhangMesh);
+
+    // Physics body for falling piece
+    const overhangShape = new CANNON.Box(new CANNON.Vec3(overhangWidth / 2, height / 2, overhangDepth / 2));
+    const overhangBody = new CANNON.Body({
+        mass: 1,
+        shape: overhangShape,
+        position: new CANNON.Vec3(overhangX, snappedY, overhangZ),
+    });
+    
+    // Add some initial velocity and rotation for more interesting falls
+    const randomVelocity = new CANNON.Vec3(
+        (Math.random() - 0.5) * 2,
+        0,
+        (Math.random() - 0.5) * 2
+    );
+    overhangBody.velocity.copy(randomVelocity);
+    overhangBody.angularVelocity.set(
+        (Math.random() - 0.5) * 2,
+        (Math.random() - 0.5) * 2,
+        (Math.random() - 0.5) * 2
+    );
+    
+    world.addBody(overhangBody);
+    fallingBlocks.push({ mesh: overhangMesh, body: overhangBody });
+
+    // Optional: Remove blocks that fall too far
+    setTimeout(() => {
+        const index = fallingBlocks.findIndex(block => block.mesh === overhangMesh);
+        if (index !== -1) {
+            const { mesh, body } = fallingBlocks[index];
+            if (mesh.position.y < -20) { // Only remove if it fell really far
+                scene.remove(mesh);
+                world.removeBody(body);
+                mesh.geometry.dispose();
+                mesh.material.dispose();
+                fallingBlocks.splice(index, 1);
+            }
+        }
+    }, 5000); // Check after 5 seconds
+}
     currentBlock = null;
     tween = null;
     level++;
@@ -636,6 +760,7 @@ function zoomOutCamera() {
  
 }
 
+ 
 //____Controlls and animation____//
 
 function animate() {
@@ -691,55 +816,75 @@ window.addEventListener('resize', () => {
     renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-animate();
+animate(); 
 
-const playAgainButton = document.querySelector('.again');
-playAgainButton.addEventListener('click', restartGame);
-
+document.querySelector('.again').addEventListener('click', restartGame);
 function restartGame() {
-    // Reset variables
-    score = 0;
-    level = 0;
-    currentWidth = 5;
-    currentDepth = 5;
-    direction = 'x';
-    currentBlock = null;
+  // Hide game over & again button
+  const gameOverEl = document.querySelector('.game-over');
+  const againBtn = document.querySelector('.again');
+
+  gameOverEl.style.display = 'none';
+  againBtn.style.display = 'none';
+  againBtn.classList.add('none');
+
+  // Reset state variables
+  score = 0;
+  level = 0;
+  currentWidth = 5;
+  currentDepth = 5;
+  direction = 'x';
+  gameIsOver = false;
+  updateScoreDisplay(0); // This will handle previousScore internally
+
+  // Kill any existing tweens
+  if (tween) {
+    tween.kill();
     tween = null;
+  }
 
-    // Remove blocks from scene and physics
-    for (const { mesh, body } of stackBlocks) {
-        scene.remove(mesh);
-        world.removeBody(body);
-        mesh.geometry.dispose();
-        if (mesh.material?.dispose) mesh.material.dispose();
+  // Remove current block if exists
+  if (currentBlock) {
+    scene.remove(currentBlock);
+    if (currentBlock.geometry) currentBlock.geometry.dispose();
+    if (currentBlock.material) currentBlock.material.dispose();
+    currentBlock = null;
+  }
+
+  // Remove all stacked blocks
+  while (stackBlocks.length > 0) {
+    const { mesh, body } = stackBlocks.pop();
+    if (mesh) {
+      scene.remove(mesh);
+      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.material) mesh.material.dispose();
     }
-    for (const { mesh, body } of fallingBlocks) {
-        scene.remove(mesh);
-        world.removeBody(body);
-        mesh.geometry.dispose();
-        if (mesh.material?.dispose) mesh.material.dispose();
+    if (body) {
+      world.removeBody(body);
     }
-    stackBlocks.length = 0;
-    fallingBlocks.length = 0;
+  }
 
-    // Reset camera
-    gsap.to(camera.position, {
-        y: 5,
-        z: 7.5,
-        duration: 1,
-        ease: "power2.out"
-    });
+  // Remove all falling blocks
+  while (fallingBlocks.length > 0) {
+    const { mesh, body } = fallingBlocks.pop();
+    if (mesh) {
+      scene.remove(mesh);
+      if (mesh.geometry) mesh.geometry.dispose();
+      if (mesh.material) mesh.material.dispose();
+    }
+    if (body) {
+      world.removeBody(body);
+    }
+  }
 
-    updateScoreDisplay(score);
-    gsap.to(playAgainButton , {
-        opacity: 0,
-        scale: 0.8,
-        duration: 0.5,
-        onComplete: () => {
-            playAgainButton.style.display = 'none';
-        }
-    })
+  // Reset camera
+  camera.position.set(0, 5, 7.5);
 
-    spawnMovingBlock(currentWidth);
+  // Spawn new moving block
+  setTimeout(() => {
+    spawnMovingBlock(5, 5);
+  }, 100);
+
+  // Show start message again
+  showMessage(playMessage);
 }
-
