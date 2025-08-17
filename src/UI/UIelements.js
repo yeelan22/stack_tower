@@ -1,7 +1,7 @@
 import gsap from 'gsap';
 
 export function showMessage(message, callback) {
-  const box = document.getElementById('messageBox');
+  const box = document.querySelector('.message-box');
   box.style.display = 'block';
   box.textContent = '';
   let i = 0;
@@ -83,8 +83,8 @@ export function handleGameOver(score, level, setGameOverFlag) {
   );
 }
 
-export function hideMessage(message) {
-  const box = document.getElementById(message);
+export function hideMessage() {
+  const box = document.querySelector(".message-box");
 
   gsap.to(
     box,

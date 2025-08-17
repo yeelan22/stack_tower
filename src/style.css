@@ -1,15 +1,16 @@
 @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
 body, canvas {
-    position: fixed;
-    overflow: hidden;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    padding: 0;
-    overflow: hidden;
+  position: fixed;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  display: block;
 }
 
-#messageBox {
+.message-box {
   position: fixed;
   top: 50%;
   left: 50%;
@@ -17,101 +18,30 @@ body, canvas {
   width: 80%;
   max-width: 600px;
   padding: 20px 30px;
-  background-color: rgba(0, 0, 0, 0.85);
-  border: 2px solid #cc00cc;
+  border-bottom: 2px solid #cc00cc;
   color: #00ffff;
   font-family: "Press Start 2P", system-ui;
-  font-style: normal;
   font-size: 14px;
   text-align: center;
   white-space: pre-line;
-  text-shadow: 0 0 4px #00ffff, 0 0 6px #00ffff;
-  box-shadow: 0 0 10px #cc00cc, 0 0 30px #cc00cc inset;
+  box-shadow: 0 0 8px #cc00cc inset;
   z-index: 1000;
   display: none;
+  pointer-events: none;
 }
+
 .game-over {
-    font-family: 'Press Start 2P', monospace;
-    font-size: 32px;
-    color: #FF00FF; /* Dark Magenta fill */
-    text-align: center;
-    line-height: 1.5;
-    text-transform: uppercase;
-    z-index: 1000;
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    
-    /* Glowing pixel + soft shine */
-    text-shadow:
-        /* Outer glow with blur */
-        0 0 8px #00cccc,
-        0 0 12px #00cccc,
-        0 0 18px #00cccc,
-        0 0 24px #00cccc,
-
-        /* Pixel-style cyan outline */
-        -2px -2px #008B8B,
-        2px -2px #008B8B,
-        -2px 2px #008B8B,
-        2px 2px #008B8B,
-        0 -2px #008B8B,
-        0 2px #008B8B,
-        -2px 0 #008B8B,
-        2px 0 #008B8B,
-
-        /* Sharper dark inner edge for retro depth */
-        -6px -6px #330033,
-        6px -6px #330033,
-        -6px 6px #330033,
-        6px 6px #330033;
-}
-
-@keyframes pulse-glow {
-    0%, 100% {
-        text-shadow:
-            0 0 8px #00cccc,
-            0 0 12px #00cccc,
-            0 0 18px #00cccc,
-            0 0 24px #00cccc,
-            -2px -2px #008B8B,
-            2px -2px #008B8B,
-            -2px 2px #008B8B,
-            2px 2px #008B8B,
-            0 -2px #008B8B,
-            0 2px #008B8B,
-            -2px 0 #008B8B,
-            2px 0 #008B8B,
-            -1px -1px #330033,
-            1px -1px #330033,
-            -1px 1px #330033,
-            1px 1px #330033;
-    }
-    50% {
-        text-shadow:
-            0 0 4px #00eeee,
-            0 0 8px #00eeee,
-            0 0 12px #00eeee,
-            0 0 16px #00eeee,
-            -2px -2px #008B8B,
-            2px -2px #008B8B,
-            -2px 2px #008B8B,
-            2px 2px #008B8B,
-            0 -2px #008B8B,
-            0 2px #008B8B,
-            -2px 0 #008B8B,
-            2px 0 #008B8B,
-            -1px -1px #330033,
-            1px -1px #330033,
-            -1px 1px #330033,
-            1px 1px #330033;
-    }
-}
-
-/* Add to .game-over */
-.game-over {
-    animation: pulse-glow 1s infinite ease-in-out;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 32px;
+  color: #FF00FF;
+  text-align: center;
+  text-transform: uppercase;
+  z-index: 1000;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-shadow: 0 0 6px #00cccc;
 }
 
 .none {
@@ -133,7 +63,6 @@ body, canvas {
   letter-spacing: 2px;
   font-family: 'Press Start 2P', system-ui;
   color: #ff00ff;
-  animation: glowLabel 1.8s ease-in-out infinite alternate;
   margin-bottom: 6px;
 }
 
@@ -161,17 +90,9 @@ body, canvas {
   text-align: center;
   transition: transform 0.3s ease;
   font-family: 'Press Start 2P', monospace;
-  text-shadow: 0 0 6px #ff00ff, 0 0 10px #00ffff;
+  text-shadow: 0 0 6px #ff00ff;
 }
 
-@keyframes glowLabel {
-  from {
-    text-shadow: 0 0 3px #ff00ff, 0 0 10px #ff00ff;
-  }
-  to {
-    text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff;
-  }
-}
 .again {
   position: absolute;
   top: 50%;
@@ -185,62 +106,53 @@ body, canvas {
   color: cyan;
   background: transparent;
   border: 3px solid #00faff;
-  box-shadow:
-    0 0 5px #0ff,
-    0 0 10px #0ff,
-    0 0 10px #09f,
-    0 0 20px #0ff,
-    inset 0 0 10px #0ff;
+  box-shadow: 0 0 8px #0ff;
   border-radius: 50px;
   letter-spacing: 1px;
-  text-shadow:
-    0 0 2px magenta,
-    0 0 5px  magenta,
-    0 0 10px  magenta;
-  background-color: magenta;
+  text-shadow: 0 0 12px magenta;
   cursor: pointer;
   display: inline-block;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-/* Hover effect */
 .again:hover {
-  transform: scale(1.05);
-  box-shadow:
-    0 0 10px #0ff,
-    0 0 20px #0ff,
-    0 0 40px #09f,
-    0 0 60px #0ff,
-    inset 0 0 10px #09f;
+  transform: scale(0.8);
+  box-shadow: 0 0 16px #0ff;
 }
 
-/* Add to your CSS file */
+/* Loading Screen */
 #loadingScreen {
-    background: linear-gradient(to bottom, #000000, #1a1a1a);
-    font-family: 'Arial', sans-serif;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(to bottom, #000000, #1a1a1a);
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  font-family: 'Arial', sans-serif;
+  pointer-events: all;
+}
+
+#lottieContainer {
+  width: 200px;
+  height: 200px;
+}
+
+.loading-text {
+  text-align: center;
+  margin-top: 20px;
+  color: white;
+  font-size: 24px;
+  margin-bottom: 10px;
 }
 
 #progressText {
-    font-weight: bold;
-    text-shadow: 0 0 10px #00ffff;
-    animation: glow 1.5s ease-in-out infinite alternate;
-}
-
-@keyframes glow {
-    from {
-        text-shadow: 0 0 5px #00ffff, 0 0 10px #00ffff;
-    }
-    to {
-        text-shadow: 0 0 10px #00ffff, 0 0 20px #00ffff;
-    }
-}
-
-/* Optional: Add a fade-in animation for the loading screen */
-#loadingScreen {
-    animation: fadeIn 0.5s ease-in;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+  color: #00ffff;
+  font-size: 20px;
+  font-weight: bold;
+  font-family: "Press Start 2P", monospace;
 }

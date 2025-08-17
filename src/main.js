@@ -2,140 +2,117 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import lottie from 'lottie-web';
 import gsap from 'gsap';
+import Stats from  "stats.js"
+
+// === Performances === //
+
+const stats = new Stats();
+stats.showPanel(0);
+document.body.appendChild(stats.dom);
 
 // === 1. Initialize Game ===
-
 import floorFragment from './FloorShaders/floorFragment.glsl';
 import floorVertex from './FloorShaders/floorVertex.glsl';
 
 import blockFragment from './BlockShaders/blockFragment.glsl';
 import blockVertex from './BlockShaders/blockVertex.glsl';
 
-//postprocessing
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { Reflector } from 'three/examples/jsm/Addons.js';
+import { showMessage, handleGameOver, hideMessage, updateScoreDisplay, setupScoreUI } from './UI/UIelements';
 
-//Reflections
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-
-
-import { showMessage, handleGameOver, hideMessage, updateScoreDisplay, setupScoreUI, previousScore } from './UI/UIelements';
 setupScoreUI('000');
-//messages:
+
+// Messages
 const startMessage = "🟣 WELCOME TO STACK TOWER 🟣\n\nGet ready to build the highest neon tower\n\n in the galaxy!";
 const playMessage = " CLICK ANYWHERE or PRESS [ENTER] to drop \n\nyour first block!\n\n ";
+
 // Scene setup
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
 camera.position.set(0, 5, 7.5);
-camera.layers.enable(0); // default layer: all normal objects
-camera.layers.enable(1); // for reflector to see its layer
+camera.layers.enable(0);
+camera.layers.enable(1);
 camera.layers.enable(2);
+
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 
-
-//=== Post-processing setup ===//
-const enableEffects = window.innerWidth > 800;
-const composer = enableEffects ? new EffectComposer(renderer) : null;
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  1.0, // strength
-  0.2, // radius
-  0.35 // threshold
-);
-if (composer) {
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(bloomPass);
-}
-
 //=== Sounds ===//
-let totalAssets = 3; // You have 3 audio files to load
-let loadedAssets = 0;
+const listener = new THREE.AudioListener();
+camera.add(listener);
 
+let bgMusic, sliceSound, gameOverSound;
+sliceSound = new THREE.Audio(listener);
+gameOverSound = new THREE.Audio(listener);
+
+// Lottie animation
 const lottieAnimation = lottie.loadAnimation({
     container: document.getElementById('lottieContainer'),
     renderer: 'svg',
     loop: true,
     autoplay: true,
-    path: '/Assets/animatedIcon.json' // Replace with your Lottie file path
+    path: '/Assets/animatedIcon.json'
 });
 
-// Updated progress function with smoother percentage animation
-let currentDisplayedProgress = 0;
+// Loading Manager
+const manager = new THREE.LoadingManager();
 
-function updateLoadingProgress() {
-    loadedAssets++;
-    const targetProgress = Math.round((loadedAssets / totalAssets) * 100);
-    
-    // Animate the percentage smoothly
+// Smooth progress display
+const progressText = document.getElementById('progressText')
+let currentDisplayedProgress = 0;
+manager.onProgress = function (url, itemsLoaded, itemsTotal) {
+    const targetProgress = Math.round((itemsLoaded / itemsTotal) * 100);
+
     const animateProgress = () => {
         if (currentDisplayedProgress < targetProgress) {
             currentDisplayedProgress++;
-            document.getElementById('progressText').textContent = `${currentDisplayedProgress}%`;
+            progressText.textContent = `${currentDisplayedProgress}%`;
             requestAnimationFrame(animateProgress);
         }
     };
     animateProgress();
-    
-    if (loadedAssets === totalAssets) {
-        const loadingScreen = document.getElementById('loadingScreen');
-        loadingScreen.style.transition = 'opacity 0.5s ease-out';
-        loadingScreen.style.opacity = '0';
-        
-        // Stop Lottie animation when loading is complete
-        lottieAnimation.stop();
-        
-        setTimeout(() => {
-            gameLoaded = true;
-            loadingScreen.style.display = 'none';
-            
-            // Show welcome messages in sequence
-            showMessage(startMessage, () => {
-                setTimeout(() => showMessage(playMessage), 2000);
-            });
-        }, 500);
-    }
-}
-// First, create the Audio objects
-const listener = new THREE.AudioListener();
-camera.add(listener);
+};
 
-let bgMusic;
-const sliceSound = new THREE.Audio(listener);  // Add this
-const gameOverSound = new THREE.Audio(listener);  // Add this
-let audioReady = false;
+// When all assets are loaded
+manager.onLoad = function () {
+    const loadingScreen = document.getElementById('loadingScreen');
+    gsap.to(loadingScreen, {
+      opacity: 0,
+      ease: "power2.out",
+      duration: 0.6,
+    })
+    lottieAnimation.stop();
 
-const audioLoader = new THREE.AudioLoader();
+    setTimeout(() => {
+        loadingScreen.remove()
+        showMessage(startMessage, () => {
+            setTimeout(() => showMessage(playMessage), 2000);
+        });
+    }, 500);
+};
 
-// Then load the audio buffers
+// Audio Loader with manager
+const audioLoader = new THREE.AudioLoader(manager);
+
 audioLoader.load('/Assets/bg.mp3', (buffer) => {
     bgMusic = new THREE.Audio(listener);
     bgMusic.setBuffer(buffer);
     bgMusic.setLoop(true);
     bgMusic.setVolume(0.3);
-    audioReady = true;
-    updateLoadingProgress();
-}, 
-(progress) => {
-    const percentage = Math.round((progress.loaded / progress.total) * 100);
-    document.getElementById('progressText').textContent = `${percentage}%`;
 });
 
 audioLoader.load('/Assets/slice.mp3', (buffer) => {
     sliceSound.setBuffer(buffer);
     sliceSound.setVolume(0.4);
-    updateLoadingProgress();
 });
 
 audioLoader.load('/Assets/fail.mp3', (buffer) => {
     gameOverSound.setBuffer(buffer);
     gameOverSound.setVolume(0.7);
-    updateLoadingProgress();
 });
+
 // Lighting
 // Ambient glow
 const ambient = new THREE.AmbientLight(0xff00ff, 0.3); // Pinkish ambient
@@ -145,11 +122,6 @@ scene.add(ambient);
 const dirLight = new THREE.DirectionalLight(0x00ffff, 1); // Cyan light
 dirLight.position.set(5, 10, 5);
 scene.add(dirLight);
-
-// Optional backlight for edge highlighting
-const rimLight = new THREE.PointLight(0xffcc00, 0.7, 30);
-rimLight.position.set(-5, 5, -5);
-scene.add(rimLight);
 
 // === 2. Set up Physics Engine ===
 const world = new CANNON.World({
@@ -528,19 +500,14 @@ spawnMovingBlock(currentWidth);
 
 //_______Create the falling block_______//
 addEventListener('click', () => {
-    if (!gameLoaded) {
-        event.preventDefault();
-        return;
-    }
+    hideMessage();
     dropBlock();
 });
 addEventListener('keydown', (event) => {
-    if (!gameLoaded) {
-        event.preventDefault();
-        return;
-    }
     if (event.key === 'space' || event.key === 'Enter') {
+       hideMessage();
         dropBlock();
+
     }
 }
 );
@@ -554,7 +521,6 @@ function dropBlock() {
 
     if (gameIsOver) return;  
 
-    hideMessage('messageBox');
 
     if (!currentBlock) return;
     tween?.kill();
@@ -764,6 +730,7 @@ function zoomOutCamera() {
 //____Controlls and animation____//
 
 function animate() {
+    stats.begin();
     requestAnimationFrame(animate);
     // Step physics
     world.step(1 / 60);
@@ -801,12 +768,8 @@ function animate() {
     const targetY = targetBlock.position.y +3.2; // camera should be a bit above
     camera.position.y += (targetY - camera.position.y -0.2) * 0.025; // smooth lerp
 
-    if (composer) {
-        composer.render();
-    } else {
-        renderer.render(scene, camera);
-    }
-
+    renderer.render(scene, camera);
+    stats.end()
 }
 
 // Handle window resize
