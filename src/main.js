@@ -2,13 +2,12 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import lottie from 'lottie-web';
 import gsap from 'gsap';
-import Stats from  "stats.js"
 
 // === Performances === //
 
-const stats = new Stats();
-stats.showPanel(0);
-document.body.appendChild(stats.dom);
+// const stats = new Stats();
+// stats.showPanel(0);
+// document.body.appendChild(stats.dom);
 
 // === 1. Initialize Game ===
 import floorFragment from './FloorShaders/floorFragment.glsl';
@@ -17,7 +16,7 @@ import floorVertex from './FloorShaders/floorVertex.glsl';
 import blockFragment from './BlockShaders/blockFragment.glsl';
 import blockVertex from './BlockShaders/blockVertex.glsl';
 
-import { Reflector } from 'three/examples/jsm/Addons.js';
+// import { Reflector } from 'three/examples/jsm/Addons.js';
 import { showMessage, handleGameOver, hideMessage, updateScoreDisplay, setupScoreUI } from './UI/UIelements';
 
 setupScoreUI('000');
@@ -30,7 +29,8 @@ const playMessage = " CLICK ANYWHERE or PRESS [ENTER] to drop \n\nyour first blo
 const canvas = document.querySelector('.canvas');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 5, 7.5);
+camera.position.y = 5.5
+camera.position.z = window.innerWidth > 450 ? 7.5 : 10;
 camera.layers.enable(0);
 camera.layers.enable(1);
 camera.layers.enable(2);
@@ -170,9 +170,6 @@ const fallingBlocks = [];
 
 // === 4. Create World Boundaries ===
 
-//_______Grid Floor Setup_______//
-
-
 //++ Floor (cannon-es) ++//
 const floorBody = new CANNON.Body({
     mass: 0, // Static body
@@ -240,8 +237,6 @@ gridFloor.position.z = 0;
 // scene.add(floorMirror);
 scene.add(gridFloor);
 
-
-//_______Base Block Setup_______//
 //++ base box (cannon-es) ++//
 const baseBlockBody = new CANNON.Body({
     mass: 0, 
@@ -688,8 +683,8 @@ if (overhang > 0.05) {
 }
 
 function zoomOutCamera() {
-    const finalY = camera.position.y -8;
-    const finalZ = camera.position.z + 8.5;
+    const finalY = camera.position.y -2;
+    const finalZ = window.innerWidth > 750 ?  camera.position.z + 8.5 : camera.position.z + 6;
 
     gsap.to(camera.position, {
         y: finalY,
@@ -752,6 +747,7 @@ window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.position.z = window.innerWidth > 450 ? 7.5 : 10;
 });
 
 animate(); 
@@ -816,7 +812,8 @@ function restartGame() {
   }
 
   // Reset camera
-  camera.position.set(0, 5, 7.5);
+  camera.position.y = 5.5;
+  camera.position.z = window.innerWidth > 750 ? 7.5 : 10;
 
   // Spawn new moving block
   setTimeout(() => {
