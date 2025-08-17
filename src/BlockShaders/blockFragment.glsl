@@ -1,5 +1,5 @@
-uniform vec3 colorA;  // Cyan
-uniform vec3 colorB;  // Magenta
+#define colorA vec3(0.0, 1.0, 1.0)  // Cyan
+#define colorB vec3(1.0, 0.0, 1.0)  // Magenta
 uniform float time;
 
 varying vec3 vNormal;

@@ -39,14 +39,6 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 
-//=== Sounds ===//
-const listener = new THREE.AudioListener();
-camera.add(listener);
-
-let bgMusic, sliceSound, gameOverSound;
-sliceSound = new THREE.Audio(listener);
-gameOverSound = new THREE.Audio(listener);
-
 // Lottie animation
 const lottieAnimation = lottie.loadAnimation({
     container: document.getElementById('lottieContainer'),
@@ -56,7 +48,7 @@ const lottieAnimation = lottie.loadAnimation({
     path: '/Assets/animatedIcon.json'
 });
 
-// Loading Manager
+// === Loading === //
 const manager = new THREE.LoadingManager();
 
 // Smooth progress display
@@ -93,7 +85,14 @@ manager.onLoad = function () {
     }, 500);
 };
 
-// Audio Loader with manager
+//=== Sounds ===//
+const listener = new THREE.AudioListener();
+camera.add(listener);
+
+let bgMusic, sliceSound, gameOverSound;
+sliceSound = new THREE.Audio(listener);
+gameOverSound = new THREE.Audio(listener);
+
 const audioLoader = new THREE.AudioLoader(manager);
 
 audioLoader.load('/Assets/bg.mp3', (buffer) => {
@@ -131,24 +130,6 @@ world.broadphase = new CANNON.SAPBroadphase(world);
 world.allowSleep = true;
 
 //===helpers===//
-function createBoxWithBarycentric(width, height, depth) {
-    const geometry = new THREE.BoxGeometry(width, height, depth);
-    const count = geometry.attributes.position.count;
-
-    const barycentrics = [];
-    for (let i = 0; i < count / 3; i++) {
-        barycentrics.push(1, 0, 0);
-        barycentrics.push(0, 1, 0);
-        barycentrics.push(0, 0, 1);
-    }
-
-    geometry.setAttribute(
-        'aBarycentric',
-        new THREE.Float32BufferAttribute(barycentrics, 3)
-    );
- 
-    return geometry;
-}
 
 function createNeonBlockMaterial() {
     return new THREE.ShaderMaterial({
@@ -156,8 +137,6 @@ function createNeonBlockMaterial() {
         fragmentShader: blockFragment,
         uniforms: {
             time: { value: 0 },
-            colorA: { value: new THREE.Color("#00ffff") },
-            colorB: { value: new THREE.Color("#ff00ff") },
         },
         side: THREE.FrontSide,
         transparent: false,
@@ -206,18 +185,15 @@ world.addBody(floorBody);
 //++ Floor (three.js) ++//
 const gridMaterial = new THREE.ShaderMaterial({
     uniforms: {
-        color: { value: new THREE.Color("#AE4585") },
-        ycolor: { value: new THREE.Color("#43A5C4") },
         time: { value: 0 },
-        cameraPosition: { value: new THREE.Vector3() },
-        fogNear: { value: 1},
-        fogFar: { value: 5 }
+        cameraPosition: { value: new THREE.Vector3() }, // if actually needed
     },
     vertexShader: floorVertex,
     fragmentShader: floorFragment,
     transparent: true,
     side: THREE.DoubleSide,
-})
+});
+
 const gridFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(30, 30),
     gridMaterial,
@@ -228,45 +204,44 @@ gridFloor.position.z = 0;
 
 
  //Floor Reflector
-const mirrorGeo = new THREE.PlaneGeometry(30, 30); // same as your existing floor
-const floorMirror = new Reflector(mirrorGeo, {
-    clipBias: 0.01,
-    textureWidth: window.innerWidth * window.devicePixelRatio,
-    textureHeight: window.innerHeight * window.devicePixelRatio,
-    color: 0x000000,
-    recursion: 0,
-    encoding: THREE.sRGBEncoding
-});
+// const mirrorGeo = new THREE.PlaneGeometry(30, 30); // same as your existing floor
+// const floorMirror = new Reflector(mirrorGeo, {
+//     clipBias: 0.01,
+//     textureWidth: window.innerWidth * window.devicePixelRatio,
+//     textureHeight: window.innerHeight * window.devicePixelRatio,
+//     color: 0x000000,
+//     recursion: 0,
+//     encoding: THREE.sRGBEncoding
+// });
 
-floorMirror.layers.set(1); // The mirror mesh itself is in layer 1
+// floorMirror.layers.set(1); // The mirror mesh itself is in layer 1
 
-// =================== START: ADD THIS CODE ===================
-// This is the key to selective reflection.
-const originalOnBeforeRender = floorMirror.onBeforeRender;
+// // =================== START: ADD THIS CODE ===================
+// // This is the key to selective reflection.
+// const originalOnBeforeRender = floorMirror.onBeforeRender;
 
-floorMirror.onBeforeRender = (renderer, scene, camera) => {
-    // Temporarily remove the blocks (layer 2) from the camera's view
-    // for the reflection rendering pass.
-    const originalMask = camera.layers.mask;
-    camera.layers.disable(2);
+// floorMirror.onBeforeRender = (renderer, scene, camera) => {
+//     // Temporarily remove the blocks (layer 2) from the camera's view
+//     // for the reflection rendering pass.
+//     const originalMask = camera.layers.mask;
+//     camera.layers.disable(2);
 
-    // Call the original Reflector's render logic
-    originalOnBeforeRender.call(floorMirror, renderer, scene, camera);
+//     // Call the original Reflector's render logic
+//     originalOnBeforeRender.call(floorMirror, renderer, scene, camera);
 
-    // Restore the camera's original layers so it can see the blocks
-    // in the main render pass.
-    camera.layers.mask = originalMask;
-};
-// =================== END: ADD THIS CODE ===================
+//     // Restore the camera's original layers so it can see the blocks
+//     // in the main render pass.
+//     camera.layers.mask = originalMask;
+// };
 
 
-floorMirror.rotation.x = -Math.PI / 2;
-floorMirror.position.y = -0.71; // just below your grid floor
-scene.add(floorMirror);
+// floorMirror.rotation.x = -Math.PI / 2;
+// floorMirror.position.y = -0.71; // just below your grid floor
+// scene.add(floorMirror);
 scene.add(gridFloor);
+
+
 //_______Base Block Setup_______//
-
-
 //++ base box (cannon-es) ++//
 const baseBlockBody = new CANNON.Body({
     mass: 0, 
@@ -278,7 +253,7 @@ baseBlockBody.addShape(baseShape);
 world.addBody(baseBlockBody);
 //++ base box (three.js) ++//
 const baseBlockMesh = new THREE.Mesh(
-    createBoxWithBarycentric(5, 0.7, 5),
+    new THREE.BoxGeometry(5, 0.7, 5),
     createNeonBlockMaterial()
 );
 
@@ -453,7 +428,7 @@ function spawnMovingBlock(width = 5, depth = 5) {
     const d = depth || lastBlock.userData.depth || 5;
 
     const blockMesh = new THREE.Mesh(
-        createBoxWithBarycentric(w, height, d),
+        new THREE.BoxGeometry(w, height, d),
         createNeonBlockMaterial()
     );
     
@@ -593,7 +568,7 @@ function dropBlock() {
 
     // Update geometry with new size
     currentBlock.geometry.dispose();
-    currentBlock.geometry = createBoxWithBarycentric(newWidth, height, newDepth);
+    currentBlock.geometry = new THREE.BoxGeometry(newWidth, height, newDepth);
     currentBlock.userData.width = newWidth;
     currentBlock.userData.depth = newDepth;
 
@@ -635,7 +610,7 @@ if (overhang > 0.05) {
     }
 
     // Create overhang mesh with same material as stacking blocks
-    const overhangGeom = createBoxWithBarycentric(overhangWidth, height, overhangDepth);
+    const overhangGeom = new THREE.BoxGeometry(overhangWidth, height, overhangDepth);
     const overhangMesh = new THREE.Mesh(
         overhangGeom,
         createNeonBlockMaterial()
