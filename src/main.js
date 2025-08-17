@@ -700,7 +700,7 @@ function zoomOutCamera() {
 //____Controlls and animation____//
 
 function animate() {
-    stats.begin();
+    // stats.begin();
     requestAnimationFrame(animate);
     // Step physics
     world.step(1 / 60);
@@ -739,7 +739,7 @@ function animate() {
     camera.position.y += (targetY - camera.position.y -0.2) * 0.025; // smooth lerp
 
     renderer.render(scene, camera);
-    stats.end()
+    // stats.end()
 }
 
 // Handle window resize
